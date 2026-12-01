@@ -10,7 +10,7 @@
 
 It provides fast and reliable **IOC enrichment** by combining open-source intelligence, heuristic analysis, and optional API-based services in a privacy-friendly and fully sandboxed macOS environment.
 
-Starting from **v3.0,1**, SOC Enrich Tool adopts a **dual-application architecture**:
+Starting from **v3.0.1**, SOC Enrich Tool adopts a **dual-application architecture**:
 
 - 🪟 A **menu bar application** for instant lookups and rapid IOC triage
 - 🖥️ A **traditional macOS application (IOC Analyzer)** for deep analysis, dashboards, and correlation
@@ -25,60 +25,43 @@ The IOC Analyzer introduces:
 
 SOC Enrich Tool is designed to bridge **rapid triage** and **deep investigation**, allowing analysts to move seamlessly from quick lookups to advanced IOC analysis within a single macOS ecosystem.
 
-![SOC Enrich Tool Screenshot](Assets.xcassets/screenshot.png)
+![SOC Enrich Tool Screenshot](docs/screenshots/menubar.png)
 
-![IOC Analyzer Analysis](Assets.xcassets/screenshot-analyze-hp.png)
+![IOC Analyzer Analysis](docs/screenshots/ioc-analyzer.png)
 
 
 ---
 
 ## 🚀 Features
 
-- ⚡ **Instant Lookups** — Enrich IPs, domains, hashes, ASNs and email records in one click.
-- 🧠 **Auto Data Recognition** — Detects automatically whether you entered an IP, domain, SHA-256, ASN, or email domain.
-- 📋 **Smart Clipboard Fill** — Auto-fills input with your last copied IOC.
+- ⚡ **Instant Lookups** — Enrich IPs, domains, URLs, file hashes, ASNs and email records in one click.
+- 🧠 **Auto Data Recognition** — Detects IPv4/IPv6, domains, URLs, MD5/SHA-1/SHA-256 hashes, ASNs and email addresses.
+- 🩹 **Defanged IOC support** — Paste IOCs straight from reports: `hxxps://evil[.]com/path`, `1.2.3[.]4`, `user[@]domain[.]com`.
+- 📋 **Smart Clipboard Fill** — Auto-fills input with your last copied IOC (only when the clipboard contains a valid IOC).
 - 🌍 **13 Languages Supported** — English, Italian, German, French, Spanish, Chinese, Japanese, and more.
 - 🧾 **IOC History + Export** — Export your full history as **CSV** or **JSON** (⌘C / ⌘V on any file).
 - 🧩 **Service Management** — Enable/disable individual intelligence sources.
 - 🔗 **51 Intelligence Services** — IP, Domain, Hash, ASN, Email/MX.
 - 🪟 **Minimal UI** — Lives in the macOS menu bar, SwiftUI + AppKit.
-- 🔒 **Privacy-Friendly** — Fully sandboxed, no API keys required, no tracking.
+- 🔒 **Privacy-Aware** — Sandboxed, no tracking, API keys stored in the macOS Keychain. See [Privacy & OPSEC](#-privacy--opsec) for what is sent where.
 
 ---
 
-## 📥 Input Format Requirements
+## 📥 Input Format
 
-To ensure accurate detection and correct enrichment:
+Paste the IOC as you have it: the tool normalizes it before looking it up.
 
-### **Email / MX Lookups**
-✔️ Insert ONLY the **domain**, for example:  
-- `example.it`  
-- `gmail.com`  
-- `azienda.eu`  
+| Input | Treated as | Value sent to services |
+|-------|-----------|------------------------|
+| `8.8.8.8`, `8.8.8[.]8`, `2001:4860::8888` | IP | the IP |
+| `example.com`, `example[.]com` | Domain | the domain |
+| `hxxps://evil[.]com/login?x=1` | URL → Domain | `evil.com` |
+| `http://1.2.3.4:8080/payload` | URL → IP | `1.2.3.4` |
+| MD5 / SHA-1 / SHA-256 | Hash | the hash (lowercase) |
+| `AS15169` or `15169` | ASN | `15169` |
+| `user@example.it` | Email | `example.it` for MX/SPF/DMARC lookups |
 
-❌ Do **NOT** insert full email addresses:  
-- `user@example.it` → **incorrect**  
-- `info@gmail.com` → **incorrect**
-
----
-
-### **ASN Lookups**
-✔️ Insert the ASN **without the "AS" prefix**, for example:  
-- `15169`  
-- `20940`  
-
-❌ Do **NOT** write:  
-- `AS15169` → **incorrect**  
-- `as20940` → **incorrect**
-
----
-
-### Quick Summary
-
-| Type | Correct | Incorrect |
-|------|---------|-----------|
-| **Email/MX** | `example.it` | `user@example.it` |
-| **ASN** | `15169` | `AS15169` |
+From the menu bar you can also force a lookup type with the buttons (e.g. enter `example.it` and press **MX** to check its mail records).
 
 ---
 
@@ -88,9 +71,10 @@ To ensure accurate detection and correct enrichment:
 |----------------|----------|-------------|
 | **IP Address** | `8.8.8.8` | Reputation, OSINT, geolocation |
 | **Domain / FQDN** | `example.com` | Threat intelligence & WHOIS |
-| **SHA-256 Hash** | `44d8...` | Malware analysis lookup |
+| **URL** | `hxxps://evil[.]com/a` | Looked up by host (domain or IP) |
+| **File Hash** | MD5 / SHA-1 / SHA-256 | Malware analysis lookup |
 | **ASN** | `15169` | Routing & reputation data |
-| **Email / MX** | `example.it` | MX/SPF/DMARC retrieval |
+| **Email / MX** | `example.it` or `user@example.it` | MX/SPF/DMARC retrieval |
 
 ---
 
@@ -104,7 +88,7 @@ To ensure accurate detection and correct enrichment:
 ✅ IPInfo  
 ✅ Shodan  
 ✅ Censys  
-✅ ThreatCrowd  
+🔲 ThreatCrowd *(offline, disabled by default)*  
 ✅ Cisco Talos  
 ✅ IBM X-Force  
 ✅ Pulsedive  
@@ -120,7 +104,7 @@ To ensure accurate detection and correct enrichment:
 ✅ AlienVault OTX  
 ✅ URLScan.io  
 ✅ GreyNoise  
-✅ ThreatCrowd  
+🔲 ThreatCrowd *(offline, disabled by default)*  
 ✅ Cisco Talos  
 ✅ IBM X-Force  
 ✅ Pulsedive  
@@ -131,7 +115,7 @@ To ensure accurate detection and correct enrichment:
 
 ---
 
-## 🧬 SHA-256 Hash Lookups (10 services)
+## 🧬 File Hash Lookups — MD5 / SHA-1 / SHA-256 (10 services)
 ✅ VirusTotal  
 ✅ MalwareBazaar  
 ✅ Hybrid Analysis  
@@ -167,14 +151,68 @@ To ensure accurate detection and correct enrichment:
 
 ---
 
+## 🧠 IOC Analyzer: How Verdicts Work
+
+Each source returns one of these states:
+
+| State | Meaning | Affects overall verdict |
+|-------|---------|-------------------------|
+| 🔴 Malicious / 🟠 Suspicious | Reputation evidence against the IOC | Yes |
+| 🟢 Clean | A reputation source (VirusTotal, AbuseIPDB, OTX allowlist) vouches for it | Yes |
+| ❔ Unknown | Not found / no data (e.g. not listed in URLhaus) | No |
+| ℹ️ Info | Context only: geolocation, ASN, DNS, heuristics without findings | No |
+| ⛔ Error | The query failed (network, rate limit, missing/invalid key) | No, and it is shown |
+
+The overall verdict is the worst reputation verdict. If no source returned one, it is **Unknown**, never "Clean":
+absence of evidence is not evidence of safety.
+
+### API keys
+
+Optional keys (all have free tiers) are configured under **API Keys** in the IOC Analyzer and stored in the **macOS Keychain**
+(keys saved in plain text by older versions are migrated automatically):
+
+- VirusTotal, AbuseIPDB, AlienVault OTX
+- abuse.ch **Auth-Key** (free at [auth.abuse.ch](https://auth.abuse.ch/)) for URLhaus and MalwareBazaar
+
+---
+
+## 🔒 Privacy & OPSEC
+
+- **Menu bar lookups** only open the selected services in your default browser.
+- **The IOC Analyzer queries APIs directly**: the analyzed value is sent to IPInfo, HackerTarget, Google DNS-over-HTTPS,
+  abuse.ch (URLhaus / MalwareBazaar), RIPEstat and, if configured, VirusTotal, AbuseIPDB and OTX.
+  Do not analyze internal hostnames or other sensitive values.
+- **Short URL resolution is off by default.** Following redirects means contacting the (possibly attacker-controlled)
+  server from your IP. Enable it under **API Keys** only if your OPSEC allows it.
+
+---
+
 ## 💻 Installation
 
 ### Option 1 — Download Prebuilt DMG  
-Download the latest `.dmg` release and drag the app to your **Applications** folder.
+Download the latest `.dmg` from the [Releases](https://github.com/AchilleDellis99/SOC-Enrich-Tool-MacOS/releases) page and drag the app to your **Applications** folder.
 
 ### Option 2 — Build from Source
+Requires Xcode 15 or later (macOS 13+ deployment target).
+
 ```bash
 git clone https://github.com/AchilleDellis99/SOC-Enrich-Tool-MacOS.git
 cd SOC-Enrich-Tool-MacOS
-open SOC-Enrich-Tool.xcodeproj
+open SOC.xcodeproj
+```
 
+### Running the tests
+
+The IOC parsing/validation logic is covered by unit tests that run without Xcode UI frameworks:
+
+```bash
+swift test
+```
+
+CI (GitHub Actions) runs the tests and builds the app on every push.
+
+---
+
+## 📄 License
+
+[MIT](LICENSE)
