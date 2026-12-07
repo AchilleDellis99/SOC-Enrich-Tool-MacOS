@@ -101,13 +101,13 @@ final class RegistrableDomainTests: XCTestCase {
 }
 
 final class ExtractorTests: XCTestCase {
-    private let hash = "44d88612fea8a8f36de82e1278abb02f"
+    private let sampleHash = "44d88612fea8a8f36de82e1278abb02f"
 
     func testExtractsFromPhishingEmail() {
         let text = """
         From: "IT Support" <support[@]micros0ft-login[.]com>
         Please verify your account at hxxps://micros0ft-login[.]com/verify?id=1.
-        Payload hosted on 185.220.101[.]4:8080, attachment invoice.pdf (md5: \(hash)).
+        Payload hosted on 185.220.101[.]4:8080, attachment invoice.pdf (md5: \(sampleHash)).
         C2: evil.example.net, infrastructure in AS20473. Call 15169 for help.
         """
         let iocs = IOCExtractor.extract(from: text)
@@ -116,12 +116,12 @@ final class ExtractorTests: XCTestCase {
         XCTAssertTrue(values.contains("support@micros0ft-login.com"))
         XCTAssertTrue(values.contains("https://micros0ft-login.com/verify?id=1"))
         XCTAssertTrue(values.contains("185.220.101.4"))
-        XCTAssertTrue(values.contains(hash))
+        XCTAssertTrue(values.contains(sampleHash))
         XCTAssertTrue(values.contains("evil.example.net"))
         XCTAssertTrue(values.contains("AS20473"))
         XCTAssertFalse(values.contains("invoice.pdf"), "file names are not domains")
         XCTAssertFalse(values.contains("15169"), "bare numbers are not ASNs")
-        XCTAssertEqual(iocs.first { $0.value == hash }?.type, .sha)
+        XCTAssertEqual(iocs.first { $0.value == sampleHash }?.type, .sha)
         XCTAssertEqual(iocs.first { $0.value == "185.220.101.4" }?.type, .ip)
     }
 
