@@ -3,7 +3,7 @@
 //  SOC
 //
 //  IOC normalization (refang), type detection and lookup-value extraction.
-//  Foundation-only so it can be unit tested with `swift test`.
+//  Foundation-only: also compiled into the SOCTests unit-test target.
 //
 
 import Foundation

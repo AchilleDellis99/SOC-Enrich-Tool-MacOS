@@ -10,15 +10,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Unit tests (IOC validation)
-        run: swift test
-
-      - name: Build app
+      - name: Build app and run unit tests
         run: |
-          xcodebuild \
+          xcodebuild test \
             -project SOC.xcodeproj \
-            -target SOC \
-            -configuration Debug \
+            -scheme SOC \
+            -destination 'platform=macOS' \
             CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGN_IDENTITY="" \
-            build
+            CODE_SIGN_IDENTITY=""

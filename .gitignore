@@ -12,7 +12,7 @@ build/
 # Swift Package Manager
 .build/
 .swiftpm/
-Package.resolved
+
 
 # Release artifacts (publish via GitHub Releases, not git)
 *.dmg

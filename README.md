@@ -227,7 +227,7 @@ Optional keys (all have free tiers) are configured under **API Keys** in the IOC
 Download the latest `.dmg` from the [Releases](https://github.com/AchilleDellis99/SOC-Enrich-Tool-MacOS/releases) page and drag the app to your **Applications** folder.
 
 ### Option 2 — Build from Source
-Requires Xcode 15 or later (macOS 13+ deployment target).
+Requires Xcode 15 or later (macOS 13+ deployment target). Open `SOC.xcodeproj` and run the **SOC** scheme on **My Mac**.
 
 ```bash
 git clone https://github.com/AchilleDellis99/SOC-Enrich-Tool-MacOS.git
@@ -237,10 +237,11 @@ open SOC.xcodeproj
 
 ### Running the tests
 
-The IOC parsing/validation logic is covered by unit tests that run without Xcode UI frameworks:
+The IOC parsing, extraction and defang logic is covered by unit tests (`SOCTests` target).
+Run them in Xcode with **⌘U** (scheme **SOC**), or from the terminal:
 
 ```bash
-swift test
+xcodebuild test -project SOC.xcodeproj -scheme SOC -destination 'platform=macOS'
 ```
 
 CI (GitHub Actions) runs the tests and builds the app on every push.
