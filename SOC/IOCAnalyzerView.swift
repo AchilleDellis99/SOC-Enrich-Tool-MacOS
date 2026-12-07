@@ -11,7 +11,6 @@ import AppKit
 // MARK: - Window Controller
 
 class IOCAnalyzerWindowController: NSWindowController, NSWindowDelegate {
-    static var sharedInput: String = ""
     static var sharedInstance: IOCAnalyzerWindowController?
     
     convenience init() {
@@ -29,11 +28,19 @@ class IOCAnalyzerWindowController: NSWindowController, NSWindowDelegate {
         window.delegate = self
     }
     
+    /// Opens the analyzer prefilled with `input` (no automatic analysis).
     static func show(withInput input: String = "") {
+        let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty {
+            AnalyzerRouter.shared.request = AnalyzerRouter.Request(text: trimmed, mode: .single, autoRun: false)
+        }
+        present()
+    }
+    
+    /// Shows the analyzer window; pending `AnalyzerRouter` requests are picked up by the view.
+    static func present() {
         // Enter traditional mode
         AppModeManager.shared.enterTraditionalMode()
-        
-        sharedInput = input
         
         if sharedInstance == nil {
             sharedInstance = IOCAnalyzerWindowController()
@@ -66,6 +73,9 @@ struct L10n {
         case pasteClipboard, requestsDay, viewOn
         case info, error, sourcesFailed, inconclusiveHint
         case directResolution, directResolutionDesc, privacyNote, abuseChDesc
+        case bulk, bulkTitle, bulkDesc, bulkPlaceholder, extract, clear, iocsFound, noIOCsFound
+        case analyzeSelected, stop, exportReport, copyMarkdown, copyCSV, saveMarkdown, saveCSV
+        case copied, rateLimitNote, truncatedNote, selectAll, selectNone, pending, hotkeyHint
     }
     
     static let strings: [AppLanguage: [Key: String]] = [
@@ -88,8 +98,19 @@ struct L10n {
             .inconclusiveHint: "No source returned a reputation verdict. Add API keys or check the sources manually.",
             .directResolution: "Resolve short URLs directly",
             .directResolutionDesc: "Follows redirects with HEAD requests from your own IP. This contacts the remote (possibly attacker-controlled) server and may alert it.",
-            .privacyNote: "Privacy: the IOC Analyzer sends the analyzed value to the services listed here (IPInfo, HackerTarget, Google DNS, abuse.ch, RIPEstat and, with keys, VirusTotal, AbuseIPDB, OTX). Do not submit internal hostnames or sensitive data.",
-            .abuseChDesc: "URLhaus + MalwareBazaar (free Auth-Key)"
+            .privacyNote: "Privacy: the IOC Analyzer sends the analyzed value to the services listed here (IPInfo, Shodan InternetDB, RDAP, HackerTarget, Google DNS, abuse.ch, RIPEstat and, with keys, VirusTotal, AbuseIPDB, OTX). Do not submit internal hostnames or sensitive data.",
+            .abuseChDesc: "URLhaus, MalwareBazaar, ThreatFox (free Auth-Key)",
+            .bulk: "Bulk", .bulkTitle: "Extract IOCs from text",
+            .bulkDesc: "Paste a suspicious email, a threat report or log lines: IOCs are extracted (defanged ones too), de-duplicated and analyzed in one go.",
+            .bulkPlaceholder: "Paste text here...", .extract: "Extract IOCs", .clear: "Clear",
+            .iocsFound: "IOCs found", .noIOCsFound: "No IOCs found in the text.",
+            .analyzeSelected: "Analyze selected", .stop: "Stop", .exportReport: "Export report",
+            .copyMarkdown: "Copy as Markdown", .copyCSV: "Copy as CSV",
+            .saveMarkdown: "Save Markdown…", .saveCSV: "Save CSV…", .copied: "Copied to clipboard",
+            .rateLimitNote: "IOCs are analyzed one at a time with a short pause to respect free-tier rate limits. Exported reports contain defanged values.",
+            .truncatedNote: "Only the first 100 IOCs are shown.",
+            .selectAll: "All", .selectNone: "None", .pending: "Pending",
+            .hotkeyHint: "Tip: copy an IOC or a whole email anywhere and press \(GlobalHotKey.displayString), or right-click selected text → Services → Enrich with SOC Enrich Tool."
         ],
         .italian: [
             .title: "IOC Analyzer", .subtitle: "Analisi Threat Intelligence",
@@ -110,8 +131,19 @@ struct L10n {
             .inconclusiveHint: "Nessuna fonte ha fornito un verdetto di reputazione. Aggiungi le chiavi API o verifica manualmente.",
             .directResolution: "Risolvi direttamente gli URL brevi",
             .directResolutionDesc: "Segue i redirect con richieste HEAD dal tuo IP. Contatta il server remoto (potenzialmente dell'attaccante) e può allertarlo.",
-            .privacyNote: "Privacy: IOC Analyzer invia il valore analizzato ai servizi elencati qui (IPInfo, HackerTarget, Google DNS, abuse.ch, RIPEstat e, con le chiavi, VirusTotal, AbuseIPDB, OTX). Non inserire hostname interni o dati sensibili.",
-            .abuseChDesc: "URLhaus + MalwareBazaar (Auth-Key gratuita)"
+            .privacyNote: "Privacy: IOC Analyzer invia il valore analizzato ai servizi elencati qui (IPInfo, Shodan InternetDB, RDAP, HackerTarget, Google DNS, abuse.ch, RIPEstat e, con le chiavi, VirusTotal, AbuseIPDB, OTX). Non inserire hostname interni o dati sensibili.",
+            .abuseChDesc: "URLhaus, MalwareBazaar, ThreatFox (Auth-Key gratuita)",
+            .bulk: "Bulk", .bulkTitle: "Estrai IOC da un testo",
+            .bulkDesc: "Incolla un'email sospetta, un report o righe di log: gli IOC vengono estratti (anche quelli defanged), deduplicati e analizzati in blocco.",
+            .bulkPlaceholder: "Incolla qui il testo...", .extract: "Estrai IOC", .clear: "Pulisci",
+            .iocsFound: "IOC trovati", .noIOCsFound: "Nessun IOC trovato nel testo.",
+            .analyzeSelected: "Analizza selezionati", .stop: "Interrompi", .exportReport: "Esporta report",
+            .copyMarkdown: "Copia come Markdown", .copyCSV: "Copia come CSV",
+            .saveMarkdown: "Salva Markdown…", .saveCSV: "Salva CSV…", .copied: "Copiato negli appunti",
+            .rateLimitNote: "Gli IOC vengono analizzati uno alla volta con una breve pausa, per rispettare i limiti delle API gratuite. I report esportati contengono valori defanged.",
+            .truncatedNote: "Vengono mostrati solo i primi 100 IOC.",
+            .selectAll: "Tutti", .selectNone: "Nessuno", .pending: "In attesa",
+            .hotkeyHint: "Suggerimento: copia un IOC o un'intera email da qualsiasi app e premi \(GlobalHotKey.displayString), oppure tasto destro sul testo selezionato → Servizi → Enrich with SOC Enrich Tool."
         ],
         .spanish: [
             .title: "IOC Analyzer", .subtitle: "Análisis de Inteligencia de Amenazas",
@@ -458,7 +490,7 @@ class IOCAnalyzerService: ObservableObject {
     
     private let apiKeys = APIKeysManager.shared
     private let urlShorteners = ["bit.ly", "tinyurl.com", "t.co", "goo.gl", "ow.ly", "is.gd", "buff.ly", "adf.ly", "bit.do", "tiny.cc", "j.mp", "ad.fly", "shorturl.at", "rb.gy", "cutt.ly", "t.ly"]
-    private let abuseChHint = "abuse.ch APIs require a free Auth-Key (auth.abuse.ch). Add it under API Keys."
+    private let abuseChHint = "abuse.ch APIs (URLhaus, MalwareBazaar, ThreatFox) require a free Auth-Key (auth.abuse.ch). Add it under API Keys."
     
     func analyzeIOC(_ input: String) async {
         await MainActor.run {
@@ -645,6 +677,12 @@ class IOCAnalyzerService: ObservableObject {
             }
         }
         
+        // Shodan InternetDB (open ports, CVEs, tags; free, IPv4 only)
+        if !isIPv6 {
+            await MainActor.run { currentTask = "Querying Shodan InternetDB..."; analysisProgress = 0.3 }
+            await queryInternetDB(ip)
+        }
+        
         // AbuseIPDB
         if !apiKeys.abuseIPDBAPIKey.isEmpty {
             await MainActor.run { currentTask = "Querying AbuseIPDB..."; analysisProgress = 0.4 }
@@ -683,17 +721,23 @@ class IOCAnalyzerService: ObservableObject {
             await queryOTX(ip, type: isIPv6 ? "IPv6" : "IPv4", linkType: "ip")
         }
         
-        // URLhaus
-        await MainActor.run { currentTask = "Querying URLhaus..."; analysisProgress = 0.9 }
+        // URLhaus + ThreatFox
+        await MainActor.run { currentTask = "Querying URLhaus..."; analysisProgress = 0.85 }
         await queryURLhaus(ip)
+        await MainActor.run { currentTask = "Querying ThreatFox..."; analysisProgress = 0.95 }
+        await queryThreatFox(ip, isHash: false)
     }
     
     // MARK: - Domain Analysis
     
     private func analyzeDomain(_ domain: String) async {
         // DNS Records
-        await MainActor.run { currentTask = "Querying DNS..."; analysisProgress = 0.15 }
+        await MainActor.run { currentTask = "Querying DNS..."; analysisProgress = 0.1 }
         await queryDNS(domain)
+        
+        // Domain age (RDAP)
+        await MainActor.run { currentTask = "Querying RDAP (domain age)..."; analysisProgress = 0.25 }
+        await queryRDAP(domain)
         
         // VirusTotal
         if !apiKeys.virusTotalAPIKey.isEmpty {
@@ -708,8 +752,10 @@ class IOCAnalyzerService: ObservableObject {
         }
         
         // URLhaus
-        await MainActor.run { currentTask = "Querying URLhaus..."; analysisProgress = 0.8 }
+        await MainActor.run { currentTask = "Querying URLhaus..."; analysisProgress = 0.75 }
         await queryURLhaus(domain)
+        await MainActor.run { currentTask = "Querying ThreatFox..."; analysisProgress = 0.85 }
+        await queryThreatFox(domain, isHash: false)
         
         // Heuristics
         await MainActor.run { analysisProgress = 0.9 }
@@ -808,8 +854,10 @@ class IOCAnalyzerService: ObservableObject {
             await queryOTX(hash, type: "file", linkType: "file")
         }
         
-        await MainActor.run { currentTask = "Querying MalwareBazaar..."; analysisProgress = 0.8 }
+        await MainActor.run { currentTask = "Querying MalwareBazaar..."; analysisProgress = 0.7 }
         await queryMalwareBazaar(hash)
+        await MainActor.run { currentTask = "Querying ThreatFox..."; analysisProgress = 0.9 }
+        await queryThreatFox(hash, isHash: true)
     }
     
     private func queryMalwareBazaar(_ hash: String) async {
@@ -879,6 +927,125 @@ class IOCAnalyzerService: ObservableObject {
             await append(AnalysisResult(source: "RIPEstat", sourceIcon: "building.2", threatLevel: .info, details: "ASN: AS\(asn)\nHolder: \(holder)\nAnnounced: \(announced)", link: "https://stat.ripe.net/AS\(asn)"))
         } catch {
             await appendError(source: "RIPEstat", icon: "building.2", error: error)
+        }
+    }
+    
+    // MARK: - Free Sources (no API key)
+    
+    /// Shodan InternetDB: open ports, known CVEs and Shodan tags for an IPv4 address.
+    private func queryInternetDB(_ ip: String) async {
+        guard let url = URL(string: "https://internetdb.shodan.io/\(ip)") else { return }
+        let link = "https://www.shodan.io/host/\(ip)"
+        do {
+            let json = try await fetchJSON(url)
+            let ports = (json["ports"] as? [Int] ?? []).sorted()
+            let vulns = json["vulns"] as? [String] ?? []
+            let tags = json["tags"] as? [String] ?? []
+            let hostnames = json["hostnames"] as? [String] ?? []
+            
+            // Tags Shodan assigns to hosts acting maliciously; others (cloud, vpn, tor...) are context
+            let badTags = Set(["c2", "malware", "compromised", "doublepulsar"])
+            let flagged = tags.filter { badTags.contains($0.lowercased()) }
+            
+            var details = "Open ports: \(ports.isEmpty ? "none seen" : ports.map(String.init).joined(separator: ", "))"
+            if !tags.isEmpty { details += "\nTags: \(tags.joined(separator: ", "))" }
+            if !hostnames.isEmpty { details += "\nHostnames: \(hostnames.prefix(5).joined(separator: ", "))" }
+            if !vulns.isEmpty {
+                details += "\nKnown CVEs (\(vulns.count)): \(vulns.prefix(8).joined(separator: ", "))\(vulns.count > 8 ? "..." : "")"
+            }
+            let threat: ThreatLevel = flagged.isEmpty ? .info : .malicious
+            if !flagged.isEmpty { details = "🚨 Shodan tags: \(flagged.joined(separator: ", "))\n" + details }
+            await append(AnalysisResult(source: "Shodan InternetDB", sourceIcon: "server.rack", threatLevel: threat, details: details, link: link))
+        } catch let error as HTTPStatusError where error.status == 404 {
+            await append(AnalysisResult(source: "Shodan InternetDB", sourceIcon: "server.rack", threatLevel: .info, details: "No data in Shodan InternetDB", link: link))
+        } catch {
+            await appendError(source: "Shodan InternetDB", icon: "server.rack", error: error)
+        }
+    }
+    
+    /// Domain registration date via RDAP. Newly registered domains are a strong phishing signal.
+    private func queryRDAP(_ domain: String) async {
+        let registered = InputValidator.registrableDomain(domain)
+        guard let url = URL(string: "https://rdap.org/domain/\(registered)") else { return }
+        var request = URLRequest(url: url)
+        request.setValue("application/rdap+json, application/json", forHTTPHeaderField: "Accept")
+        let link = "https://lookup.icann.org/en/lookup?name=\(registered)"
+        
+        do {
+            let json = try await fetchJSON(request)
+            let events = json["events"] as? [[String: Any]] ?? []
+            func date(of action: String) -> Date? {
+                guard let raw = events.first(where: { ($0["eventAction"] as? String) == action })?["eventDate"] as? String else { return nil }
+                return Self.parseISO8601(raw)
+            }
+            guard let created = date(of: "registration") else {
+                await append(AnalysisResult(source: "Domain Age (RDAP)", sourceIcon: "calendar", threatLevel: .info, details: "Domain: \(registered)\nRegistration date not published", link: link))
+                return
+            }
+            let days = max(0, Calendar.current.dateComponents([.day], from: created, to: Date()).day ?? 0)
+            let formatter = DateFormatter()
+            formatter.dateStyle = .medium
+            var details = "Domain: \(registered)\nRegistered: \(formatter.string(from: created)) (\(Self.describeAge(days: days)))"
+            if let expires = date(of: "expiration") { details += "\nExpires: \(formatter.string(from: expires))" }
+            
+            let threat: ThreatLevel
+            if days < 30 {
+                threat = .suspicious
+                details = "⚠️ Newly registered domain (\(days) days old)\n" + details
+            } else {
+                threat = .info
+            }
+            await append(AnalysisResult(source: "Domain Age (RDAP)", sourceIcon: "calendar", threatLevel: threat, details: details, link: link))
+        } catch let error as HTTPStatusError where error.status == 404 {
+            await append(AnalysisResult(source: "Domain Age (RDAP)", sourceIcon: "calendar", threatLevel: .info, details: "Domain: \(registered)\nNo RDAP record (not registered, or the TLD does not support RDAP)", link: link))
+        } catch {
+            await appendError(source: "Domain Age (RDAP)", icon: "calendar", error: error)
+        }
+    }
+    
+    private static func parseISO8601(_ raw: String) -> Date? {
+        let formatter = ISO8601DateFormatter()
+        if let date = formatter.date(from: raw) { return date }
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter.date(from: raw)
+    }
+    
+    private static func describeAge(days: Int) -> String {
+        if days < 60 { return "\(days) days ago" }
+        if days < 730 { return "\(days / 30) months ago" }
+        return "\(days / 365) years ago"
+    }
+    
+    /// ThreatFox (abuse.ch): maps IOCs to malware families and C2 infrastructure.
+    private func queryThreatFox(_ value: String, isHash: Bool) async {
+        guard let url = URL(string: "https://threatfox-api.abuse.ch/api/v1/") else { return }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if !apiKeys.abuseChAuthKey.isEmpty { request.setValue(apiKeys.abuseChAuthKey, forHTTPHeaderField: "Auth-Key") }
+        let body: [String: String] = isHash
+            ? ["query": "search_hash", "hash": value]
+            : ["query": "search_ioc", "search_term": value]
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        let link = "https://threatfox.abuse.ch/browse.php?search=ioc%3A\(value)"
+        
+        do {
+            let json = try await fetchJSON(request)
+            let status = json["query_status"] as? String ?? ""
+            switch status {
+            case "ok":
+                let entries = json["data"] as? [[String: Any]] ?? []
+                let families = Array(Set(entries.compactMap { $0["malware_printable"] as? String })).sorted()
+                let threatTypes = Array(Set(entries.compactMap { $0["threat_type"] as? String })).sorted()
+                let firstSeen = entries.compactMap { $0["first_seen"] as? String }.sorted().first ?? "N/A"
+                await append(AnalysisResult(source: "ThreatFox", sourceIcon: "flame", threatLevel: .malicious, details: "🚨 Listed in ThreatFox (\(entries.count) entries)\nMalware: \(families.isEmpty ? "N/A" : families.joined(separator: ", "))\nThreat type: \(threatTypes.isEmpty ? "N/A" : threatTypes.joined(separator: ", "))\nFirst seen: \(firstSeen)", link: link))
+            case "no_result", "no_results":
+                await append(AnalysisResult(source: "ThreatFox", sourceIcon: "flame", threatLevel: .unknown, details: "Not listed in ThreatFox (absence is not evidence of safety)"))
+            default:
+                throw APIStatusError(message: "query_status: \(status.isEmpty ? "unexpected response" : status)")
+            }
+        } catch {
+            await appendError(source: "ThreatFox", icon: "flame", error: error, hint: apiKeys.abuseChAuthKey.isEmpty ? abuseChHint : nil)
         }
     }
     
@@ -989,7 +1156,7 @@ struct IOCAnalyzerView: View {
     @StateObject private var apiKeys = APIKeysManager.shared
     @ObservedObject private var localization = LocalizationManager.shared
     
-    @State private var input: String = IOCAnalyzerWindowController.sharedInput
+    @State private var input: String = ""
     @State private var showingAPISettings = false
     @State private var validationResult: ValidationResult = .empty
     @State private var selectedTab: Int = 0
@@ -1006,11 +1173,14 @@ struct IOCAnalyzerView: View {
                 TabButton(title: L10n.get(.analyze, for: lang), icon: "magnifyingglass", isSelected: selectedTab == 0) {
                     selectedTab = 0
                 }
-                TabButton(title: DashboardL10n.get(.dashboard, for: lang), icon: "chart.bar.fill", isSelected: selectedTab == 1) {
+                TabButton(title: L10n.get(.bulk, for: lang), icon: "list.bullet.rectangle", isSelected: selectedTab == 1) {
                     selectedTab = 1
                 }
-                TabButton(title: DashboardL10n.get(.history, for: lang), icon: "clock.arrow.circlepath", isSelected: selectedTab == 2) {
+                TabButton(title: DashboardL10n.get(.dashboard, for: lang), icon: "chart.bar.fill", isSelected: selectedTab == 2) {
                     selectedTab = 2
+                }
+                TabButton(title: DashboardL10n.get(.history, for: lang), icon: "clock.arrow.circlepath", isSelected: selectedTab == 3) {
+                    selectedTab = 3
                 }
             }
             .padding(.horizontal, 16)
@@ -1024,8 +1194,10 @@ struct IOCAnalyzerView: View {
             case 0:
                 analyzerTabContent
             case 1:
-                DashboardView()
+                BulkAnalysisView(lang: lang)
             case 2:
+                DashboardView()
+            case 3:
                 HistoryListView()
             default:
                 analyzerTabContent
@@ -1044,28 +1216,19 @@ struct IOCAnalyzerView: View {
             }
             validationResult = InputValidator.validate(cleaned)
         }
+        .onReceive(AnalyzerRouter.shared.$request) { request in
+            guard let request = request else { return }
+            DispatchQueue.main.async { AnalyzerRouter.shared.request = nil }
+            handle(request)
+        }
         .onAppear {
-            // First check if there's input from the popover
-            if !IOCAnalyzerWindowController.sharedInput.isEmpty {
-                let cleaned = IOCAnalyzerWindowController.sharedInput
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                    .replacingOccurrences(of: "\n", with: "")
-                    .replacingOccurrences(of: "\r", with: "")
+            // Fallback to the clipboard when nothing was handed over
+            guard input.isEmpty, AnalyzerRouter.shared.request == nil,
+                  let clip = NSPasteboard.general.string(forType: .string) else { return }
+            let cleaned = sanitize(clip)
+            if cleaned.count < 500, InputValidator.validate(cleaned).isValid {
                 input = cleaned
-                IOCAnalyzerWindowController.sharedInput = "" // Clear it
                 validationResult = InputValidator.validate(cleaned)
-            } else if input.isEmpty {
-                // Fallback to clipboard
-                if let clip = NSPasteboard.general.string(forType: .string) {
-                    let cleaned = clip
-                        .trimmingCharacters(in: .whitespacesAndNewlines)
-                        .replacingOccurrences(of: "\n", with: "")
-                        .replacingOccurrences(of: "\r", with: "")
-                    if cleaned.count < 500 && !cleaned.isEmpty {
-                        input = cleaned
-                        validationResult = InputValidator.validate(cleaned)
-                    }
-                }
             }
         }
     }
@@ -1214,6 +1377,11 @@ struct IOCAnalyzerView: View {
                 }
                 Spacer()
             }
+            
+            Label(L10n.get(.hotkeyHint, for: lang), systemImage: "keyboard")
+                .font(.caption2)
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(16)
         .background(Color(NSColor.controlBackgroundColor))
@@ -1292,8 +1460,31 @@ struct IOCAnalyzerView: View {
         .padding(16)
     }
     
+    private func sanitize(_ text: String) -> String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "\n", with: "")
+            .replacingOccurrences(of: "\r", with: "")
+    }
+    
+    private func handle(_ request: AnalyzerRouter.Request) {
+        switch request.mode {
+        case .single:
+            let value = sanitize(request.text)
+            let validation = InputValidator.validate(value)
+            selectedTab = 0
+            input = value
+            validationResult = validation
+            if request.autoRun, validation.isValid, !analyzer.isAnalyzing {
+                Task { await analyzer.analyzeIOC(value) }
+            }
+        case .bulk:
+            selectedTab = 1
+            BulkAnalysisModel.shared.load(text: request.text)
+        }
+    }
+    
     private func startAnalysis() {
-        guard validationResult.isValid else { return }
+        guard validationResult.isValid, !analyzer.isAnalyzing else { return }
         Task { await analyzer.analyzeIOC(input) }
     }
 }
@@ -1411,7 +1602,7 @@ struct APISettingsSheet: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(L10n.get(.freeAPIs, for: lang)).font(.headline)
                         HStack(spacing: 8) {
-                            ForEach(["IPInfo", "RIPEstat", "HackerTarget", "Google DNS"], id: \.self) { api in
+                            ForEach(["IPInfo", "Shodan InternetDB", "RDAP", "RIPEstat", "HackerTarget", "Google DNS"], id: \.self) { api in
                                 Text(api).font(.caption2).padding(.horizontal, 8).padding(.vertical, 4).background(Color.green.opacity(0.1)).cornerRadius(4)
                             }
                         }

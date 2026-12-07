@@ -21,7 +21,8 @@ let package = Package(
                 "SOCApp.swift", "LookupView.swift", "IOCAnalyzerView.swift",
                 "IOCAnalyzerHistory.swift", "Resolvers.swift", "SearchHistory.swift",
                 "ServiceSettingsView.swift", "Localization.swift",
-                "LanguageSettingsWindow.swift", "KeychainStore.swift"
+                "LanguageSettingsWindow.swift", "KeychainStore.swift",
+                "BulkAnalysisView.swift", "QuickActions.swift"
             ],
             sources: ["IOCValidation.swift"]
         ),

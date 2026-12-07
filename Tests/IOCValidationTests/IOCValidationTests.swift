@@ -90,3 +90,73 @@ final class LookupValueTests: XCTestCase {
         XCTAssertFalse(InputValidator.isURL("/etc/passwd"))
     }
 }
+
+final class RegistrableDomainTests: XCTestCase {
+    func testRegistrableDomain() {
+        XCTAssertEqual(InputValidator.registrableDomain("login.evil.com"), "evil.com")
+        XCTAssertEqual(InputValidator.registrableDomain("evil.com"), "evil.com")
+        XCTAssertEqual(InputValidator.registrableDomain("a.b.example.co.uk"), "example.co.uk")
+        XCTAssertEqual(InputValidator.registrableDomain("Shop.Example.COM.BR"), "example.com.br")
+    }
+}
+
+final class ExtractorTests: XCTestCase {
+    private let hash = "44d88612fea8a8f36de82e1278abb02f"
+
+    func testExtractsFromPhishingEmail() {
+        let text = """
+        From: "IT Support" <support[@]micros0ft-login[.]com>
+        Please verify your account at hxxps://micros0ft-login[.]com/verify?id=1.
+        Payload hosted on 185.220.101[.]4:8080, attachment invoice.pdf (md5: \(hash)).
+        C2: evil.example.net, infrastructure in AS20473. Call 15169 for help.
+        """
+        let iocs = IOCExtractor.extract(from: text)
+        let values = Set(iocs.map { $0.value })
+
+        XCTAssertTrue(values.contains("support@micros0ft-login.com"))
+        XCTAssertTrue(values.contains("https://micros0ft-login.com/verify?id=1"))
+        XCTAssertTrue(values.contains("185.220.101.4"))
+        XCTAssertTrue(values.contains(hash))
+        XCTAssertTrue(values.contains("evil.example.net"))
+        XCTAssertTrue(values.contains("AS20473"))
+        XCTAssertFalse(values.contains("invoice.pdf"), "file names are not domains")
+        XCTAssertFalse(values.contains("15169"), "bare numbers are not ASNs")
+        XCTAssertEqual(iocs.first { $0.value == hash }?.type, .sha)
+        XCTAssertEqual(iocs.first { $0.value == "185.220.101.4" }?.type, .ip)
+    }
+
+    func testDeduplicatesByLookupValue() {
+        let iocs = IOCExtractor.extract(from: "evil.com EVIL.com hxxp://evil[.]com/a evil[.]com.")
+        XCTAssertEqual(iocs.count, 1)
+        XCTAssertEqual(iocs.first?.type, .domain)
+    }
+
+    func testIgnoresProse() {
+        XCTAssertTrue(IOCExtractor.extract(from: "Hello team, e.g. the U.S. report v1.2 is ready. Node.js rocks.").isEmpty)
+    }
+
+    func testURLInsideAttribute() {
+        let iocs = IOCExtractor.extract(from: "<a href=\"hxxp://198.51.100.7/x.exe\">click</a>")
+        XCTAssertEqual(iocs.map { $0.value }, ["http://198.51.100.7/x.exe"])
+        XCTAssertEqual(iocs.first?.type, .ip)
+    }
+
+    func testLimit() {
+        let text = (1...50).map { "host\($0).example.com" }.joined(separator: " ")
+        XCTAssertEqual(IOCExtractor.extract(from: text, limit: 10).count, 10)
+    }
+}
+
+final class DefangTests: XCTestCase {
+    func testDefang() {
+        XCTAssertEqual(InputValidator.defang("https://evil.com/a.exe"), "hxxps://evil[.]com/a[.]exe")
+        XCTAssertEqual(InputValidator.defang("user@evil.com"), "user[@]evil[.]com")
+        XCTAssertEqual(InputValidator.defang("1.2.3.4"), "1[.]2[.]3[.]4")
+    }
+
+    func testRoundTrip() {
+        for value in ["https://evil.com/a.exe", "http://1.2.3.4:8080/x", "user@evil.com", "AS15169"] {
+            XCTAssertEqual(InputValidator.refang(InputValidator.defang(value)), value)
+        }
+    }
+}

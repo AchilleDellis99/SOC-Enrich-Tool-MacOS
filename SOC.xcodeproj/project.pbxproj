@@ -19,6 +19,8 @@
 		A1000035000000000000001 /* IOCAnalyzerHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000036000000000000001 /* IOCAnalyzerHistory.swift */; };
 		A1000037000000000000001 /* IOCValidation.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000038000000000000001 /* IOCValidation.swift */; };
 		A1000039000000000000001 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000040000000000000001 /* KeychainStore.swift */; };
+		A1000041000000000000001 /* BulkAnalysisView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000042000000000000001 /* BulkAnalysisView.swift */; };
+		A1000043000000000000001 /* QuickActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000044000000000000001 /* QuickActions.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -37,6 +39,8 @@
 		A1000036000000000000001 /* IOCAnalyzerHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOCAnalyzerHistory.swift; sourceTree = "<group>"; };
 		A1000038000000000000001 /* IOCValidation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOCValidation.swift; sourceTree = "<group>"; };
 		A1000040000000000000001 /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
+		A1000042000000000000001 /* BulkAnalysisView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BulkAnalysisView.swift; sourceTree = "<group>"; };
+		A1000044000000000000001 /* QuickActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickActions.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -68,6 +72,8 @@
 				A1000006000000000000001 /* Resolvers.swift */,
 				A1000038000000000000001 /* IOCValidation.swift */,
 				A1000040000000000000001 /* KeychainStore.swift */,
+				A1000042000000000000001 /* BulkAnalysisView.swift */,
+				A1000044000000000000001 /* QuickActions.swift */,
 				A1000030000000000000001 /* SearchHistory.swift */,
 				A1000032000000000000001 /* ServiceSettingsView.swift */,
 				A1000026000000000000001 /* Localization.swift */,
@@ -167,6 +173,8 @@
 				A1000031000000000000001 /* ServiceSettingsView.swift in Sources */,
 				A1000037000000000000001 /* IOCValidation.swift in Sources */,
 				A1000039000000000000001 /* KeychainStore.swift in Sources */,
+				A1000041000000000000001 /* BulkAnalysisView.swift in Sources */,
+				A1000043000000000000001 /* QuickActions.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -310,7 +318,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 3.3.0;
+				MARKETING_VERSION = 4.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.soc.lookup;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -337,7 +345,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 3.3.0;
+				MARKETING_VERSION = 4.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.soc.lookup;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;

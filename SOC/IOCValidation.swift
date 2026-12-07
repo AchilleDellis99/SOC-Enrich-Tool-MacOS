@@ -89,6 +89,17 @@ enum InputValidator {
         return s
     }
 
+    /// Makes an IOC safe to paste in tickets and reports (http -> hxxp, . -> [.], @ -> [@]).
+    static func defang(_ input: String) -> String {
+        var s = input
+        for (scheme, defanged) in [("https://", "hxxps://"), ("http://", "hxxp://")] {
+            if s.lowercased().hasPrefix(scheme) {
+                s = defanged + s.dropFirst(scheme.count)
+            }
+        }
+        return s.replacingOccurrences(of: ".", with: "[.]").replacingOccurrences(of: "@", with: "[@]")
+    }
+
     /// Trims whitespace, strips wrapping quotes/brackets and refangs the input.
     static func normalize(_ input: String) -> String {
         var s = input.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -256,5 +267,127 @@ enum InputValidator {
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
             .map { ($0, validate($0)) }
+    }
+}
+
+// MARK: - Registrable Domain
+
+extension InputValidator {
+    /// Common multi-label public suffixes. Not a full Public Suffix List, but enough to
+    /// query RDAP for the registered name instead of a subdomain.
+    static let multiLabelSuffixes: Set<String> = [
+        "co.uk", "org.uk", "ac.uk", "gov.uk", "me.uk", "ltd.uk", "plc.uk",
+        "com.au", "net.au", "org.au", "edu.au", "gov.au",
+        "co.jp", "ne.jp", "or.jp", "co.nz", "org.nz", "co.za", "co.in", "co.kr", "co.il",
+        "com.br", "com.cn", "com.mx", "com.ar", "com.tr", "com.sg", "com.hk", "com.tw", "com.my", "com.ua"
+    ]
+
+    /// "login.evil.example.co.uk" -> "example.co.uk"
+    static func registrableDomain(_ domain: String) -> String {
+        let labels = domain.lowercased().split(separator: ".").map(String.init)
+        guard labels.count > 2 else { return labels.joined(separator: ".") }
+        let lastTwo = labels.suffix(2).joined(separator: ".")
+        let take = multiLabelSuffixes.contains(lastTwo) ? 3 : 2
+        return labels.suffix(take).joined(separator: ".")
+    }
+}
+
+// MARK: - IOC Extraction
+
+/// An IOC found in free text. `value` is refanged; URLs are kept whole.
+struct ExtractedIOC: Hashable {
+    let value: String
+    let type: ArtifactType
+
+    var isURL: Bool { InputValidator.isURL(value) }
+}
+
+/// Extracts IOCs from free text (emails, reports, logs), refanging and de-duplicating them.
+enum IOCExtractor {
+
+    /// Tokens such as "report.pdf" or "node.js" look like domains; ignore them unless they are part of a URL.
+    static let fileExtensions: Set<String> = [
+        "exe", "dll", "sys", "scr", "msi", "bat", "cmd", "ps1", "vbs", "js", "jse", "hta", "lnk", "jar",
+        "txt", "log", "csv", "json", "xml", "yml", "yaml", "ini", "cfg", "conf",
+        "pdf", "doc", "docx", "docm", "xls", "xlsx", "xlsm", "ppt", "pptx", "rtf", "odt",
+        "zip", "rar", "7z", "gz", "tar", "iso", "img", "dmg", "pkg",
+        "png", "jpg", "jpeg", "gif", "bmp", "svg", "html", "htm", "php", "asp", "aspx", "jsp",
+        "py", "rb", "pl", "swift", "java", "cpp", "h", "plist", "eml", "msg"
+    ]
+
+    private static let separators = CharacterSet.whitespacesAndNewlines
+        .union(CharacterSet(charactersIn: "\"'<>()[]{}|,;`^"))
+    private static let edgePunctuation = CharacterSet(charactersIn: ".,;:!?*")
+
+    static func extract(from text: String, limit: Int = 500) -> [ExtractedIOC] {
+        let refanged = InputValidator.refang(text)
+        var seen = Set<String>()
+        var found: [ExtractedIOC] = []
+
+        for token in refanged.components(separatedBy: separators) where !token.isEmpty {
+            guard let ioc = candidates(from: token).lazy.compactMap(classify).first else { continue }
+            let key = "\(ioc.type.rawValue)|\(InputValidator.lookupValue(for: ioc.type, from: ioc.value))"
+            if seen.insert(key).inserted {
+                found.append(ioc)
+                if found.count >= limit { break }
+            }
+        }
+        return found
+    }
+
+    /// The token itself, then sub-parts for forms like "url=http://...", "sha256:<hash>" or "1.2.3.4:443".
+    static func candidates(from token: String) -> [String] {
+        var result: [String] = []
+        func add(_ s: String) {
+            let trimmed = s.trimmingCharacters(in: edgePunctuation)
+            if !trimmed.isEmpty, !result.contains(trimmed) { result.append(trimmed) }
+        }
+        if let range = token.range(of: "://") {
+            // Start the URL at its scheme ("href=https://..." -> "https://...")
+            var start = range.lowerBound
+            while start > token.startIndex {
+                let previous = token.index(before: start)
+                guard token[previous].isLetter else { break }
+                start = previous
+            }
+            add(String(token[start...]))
+            return result
+        }
+        add(token)
+        if token.contains("=") { token.split(separator: "=").forEach { add(String($0)) } }
+        if token.contains(":") { token.split(separator: ":").forEach { add(String($0)) } }
+        return result
+    }
+
+    static func classify(_ candidate: String) -> ExtractedIOC? {
+        guard candidate.count <= 2048 else { return nil }
+
+        if candidate.contains("://") {
+            guard let host = InputValidator.host(fromURL: candidate) else { return nil }
+            if InputValidator.isValidIP(host) { return ExtractedIOC(value: candidate, type: .ip) }
+            if InputValidator.isValidDomain(host) { return ExtractedIOC(value: candidate, type: .domain) }
+            return nil
+        }
+        if InputValidator.isValidIP(candidate) { return ExtractedIOC(value: candidate, type: .ip) }
+        if InputValidator.hashKind(candidate) != nil { return ExtractedIOC(value: candidate.lowercased(), type: .sha) }
+        // Bare numbers are everywhere in text: only accept ASNs written with the "AS" prefix.
+        if candidate.uppercased().hasPrefix("AS"), InputValidator.isValidASN(candidate) {
+            return ExtractedIOC(value: candidate.uppercased(), type: .asn)
+        }
+        if InputValidator.isValidEmail(candidate) { return ExtractedIOC(value: candidate, type: .mail) }
+        if InputValidator.isURL(candidate), let host = InputValidator.host(fromURL: candidate) {
+            if InputValidator.isValidIP(host) { return ExtractedIOC(value: candidate, type: .ip) }
+            if InputValidator.isValidDomain(host), !looksLikeFileName(host) { return ExtractedIOC(value: candidate, type: .domain) }
+            return nil
+        }
+        if InputValidator.isValidDomain(candidate), !looksLikeFileName(candidate) {
+            return ExtractedIOC(value: candidate.lowercased(), type: .domain)
+        }
+        return nil
+    }
+
+    static func looksLikeFileName(_ domain: String) -> Bool {
+        guard let tld = domain.lowercased().split(separator: ".").last else { return false }
+        return fileExtensions.contains(String(tld))
     }
 }

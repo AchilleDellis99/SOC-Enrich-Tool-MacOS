@@ -4,6 +4,7 @@
 ![Platform](https://img.shields.io/badge/platform-macOS-lightgrey?logo=apple)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 ![Status](https://img.shields.io/badge/status-active-success)
+![Version](https://img.shields.io/badge/version-4.0-purple)
 ![Languages](https://img.shields.io/badge/languages-13-green)
 
 **SOC Enrich Tool** is an advanced, open-source macOS application designed for **SOC analysts, threat hunters, DFIR teams, and cybersecurity professionals**.
@@ -29,6 +30,14 @@ SOC Enrich Tool is designed to bridge **rapid triage** and **deep investigation*
 
 ![IOC Analyzer Analysis](docs/screenshots/ioc-analyzer.png)
 
+
+---
+
+## ✨ What's new in v4.0
+
+- 📨 **Bulk IOC extraction** — Paste a suspicious email, a threat report or raw logs: every IOC is extracted (defanged ones too), de-duplicated, analyzed in one go and exported as a **Markdown or CSV report** with defanged values, ready for your ticket.
+- ⌨️ **Analyze from anywhere** — Copy an IOC (or a whole email) in any app and press **⌃⌥⌘E**, or select text → right-click → **Services → Enrich with SOC Enrich Tool**.
+- 🆓 **More intelligence without API keys** — Domain age via RDAP (newly registered domains are flagged), Shodan InternetDB (open ports, known CVEs, malicious tags) and ThreatFox (malware families and C2s).
 
 ---
 
@@ -151,6 +160,27 @@ From the menu bar you can also force a lookup type with the buttons (e.g. enter 
 
 ---
 
+## 📨 Bulk Analysis
+
+Open the IOC Analyzer → **Bulk** tab, paste any text and press **Extract IOCs**.
+
+- Extracts IPs, domains, URLs, MD5/SHA-1/SHA-256 hashes, emails and `AS`-prefixed ASNs, refanging `hxxp`, `[.]`, `[@]`.
+- Ignores the usual noise: file names (`invoice.pdf`, `node.js`), abbreviations (`e.g.`), bare numbers.
+- Up to 100 IOCs per batch, analyzed one at a time with a short pause to respect free API rate limits.
+- **Export**: Markdown (summary table + per-source details) or CSV, copied to the clipboard or saved to a file. IOC values are **defanged** so the report is safe to paste in tickets and chats.
+
+## ⌨️ Quick Actions
+
+| Action | How |
+|--------|-----|
+| Analyze the clipboard | **⌃⌥⌘E** anywhere, or menu bar icon → right-click → *Analyze Clipboard* |
+| Analyze selected text | Select text in any app → right-click → **Services → Enrich with SOC Enrich Tool** |
+
+One IOC is analyzed immediately; text with several IOCs opens the Bulk tab.
+The Services entry may need to be enabled once in *System Settings → Keyboard → Keyboard Shortcuts → Services*.
+
+---
+
 ## 🧠 IOC Analyzer: How Verdicts Work
 
 Each source returns one of these states:
@@ -163,6 +193,9 @@ Each source returns one of these states:
 | ℹ️ Info | Context only: geolocation, ASN, DNS, heuristics without findings | No |
 | ⛔ Error | The query failed (network, rate limit, missing/invalid key) | No, and it is shown |
 
+Free sources used without any key: IPInfo, HackerTarget, Google DNS, **RDAP** (domain age: registered < 30 days ago → Suspicious),
+**Shodan InternetDB** (ports, CVEs; `c2`/`malware`/`compromised` tags → Malicious) and RIPEstat.
+
 The overall verdict is the worst reputation verdict. If no source returned one, it is **Unknown**, never "Clean":
 absence of evidence is not evidence of safety.
 
@@ -172,7 +205,7 @@ Optional keys (all have free tiers) are configured under **API Keys** in the IOC
 (keys saved in plain text by older versions are migrated automatically):
 
 - VirusTotal, AbuseIPDB, AlienVault OTX
-- abuse.ch **Auth-Key** (free at [auth.abuse.ch](https://auth.abuse.ch/)) for URLhaus and MalwareBazaar
+- abuse.ch **Auth-Key** (free at [auth.abuse.ch](https://auth.abuse.ch/)) for URLhaus, MalwareBazaar and ThreatFox
 
 ---
 
@@ -180,7 +213,8 @@ Optional keys (all have free tiers) are configured under **API Keys** in the IOC
 
 - **Menu bar lookups** only open the selected services in your default browser.
 - **The IOC Analyzer queries APIs directly**: the analyzed value is sent to IPInfo, HackerTarget, Google DNS-over-HTTPS,
-  abuse.ch (URLhaus / MalwareBazaar), RIPEstat and, if configured, VirusTotal, AbuseIPDB and OTX.
+  rdap.org, Shodan InternetDB, abuse.ch (URLhaus / MalwareBazaar / ThreatFox), RIPEstat and, if configured,
+  VirusTotal, AbuseIPDB and OTX. Bulk analysis sends every selected IOC.
   Do not analyze internal hostnames or other sensitive values.
 - **Short URL resolution is off by default.** Following redirects means contacting the (possibly attacker-controlled)
   server from your IP. Enable it under **API Keys** only if your OPSEC allows it.

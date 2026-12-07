@@ -48,6 +48,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let popover = NSPopover()
     private var eventMonitor: Any?
     private let popoverState = PopoverState()
+    private let servicesProvider = ServicesProvider()
+    private var hotKey: GlobalHotKey?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Configura l'icona nella menu bar
@@ -79,6 +81,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         
         // Menu contestuale per click destro sull'icona
         setupContextMenu()
+        
+        // Right-click → Services → "Enrich with SOC Enrich Tool" in any app
+        NSApp.servicesProvider = servicesProvider
+        NSUpdateDynamicServices()
+        
+        // Global hotkey: analyze whatever IOC (or text with IOCs) is in the clipboard
+        hotKey = GlobalHotKey {
+            AnalyzerRouter.shared.analyzeClipboard()
+        }
     }
     
     private func setupContextMenu() {
@@ -88,6 +99,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(NSMenuItem(title: localization.getString(.openButton), action: #selector(showPopover), keyEquivalent: ""))
         
         menu.addItem(NSMenuItem.separator())
+        
+        let clipboardItem = NSMenuItem(title: "Analyze Clipboard (\(GlobalHotKey.displayString))", action: #selector(analyzeClipboard), keyEquivalent: "")
+        clipboardItem.image = NSImage(systemSymbolName: "doc.on.clipboard", accessibilityDescription: nil)
+        menu.addItem(clipboardItem)
         
         // Opzione Cronologia
         let historyItem = NSMenuItem(title: localization.getString(.historyTitle) + "...", action: #selector(showHistory), keyEquivalent: "h")
@@ -119,6 +134,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Questo aprirà la cronologia attraverso la view principale
         NSApp.activate(ignoringOtherApps: true)
         NotificationCenter.default.post(name: NSNotification.Name("ShowHistory"), object: nil)
+    }
+    
+    @objc private func analyzeClipboard() {
+        AnalyzerRouter.shared.analyzeClipboard()
     }
     
     @objc private func showServiceSettings() {
