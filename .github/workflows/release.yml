@@ -1,0 +1,84 @@
+name: Release
+
+# Push a tag like v4.0.0 to build the app and publish SOC-Enrich-Tool-v4.0.0.dmg on the
+# Releases page. Pull requests that change this workflow build the DMG as an artifact only.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+  pull_request:
+    paths: ['.github/workflows/release.yml', '.github/release-notes.md']
+
+permissions:
+  contents: write
+
+jobs:
+  dmg:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version
+        id: version
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION="$(grep -m1 'MARKETING_VERSION' SOC.xcodeproj/project.pbxproj | sed -E 's/.*= ([^;]+);.*/\1/')-dev"
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Version: $VERSION"
+
+      # No Apple Developer ID: the app is ad-hoc signed (runs after the user approves it once).
+      - name: Build app (Release, universal, ad-hoc signed)
+        run: |
+          xcodebuild \
+            -project SOC.xcodeproj \
+            -scheme SOC \
+            -configuration Release \
+            -destination 'generic/platform=macOS' \
+            -derivedDataPath build \
+            MARKETING_VERSION="${{ steps.version.outputs.version }}" \
+            CODE_SIGN_IDENTITY="-" \
+            CODE_SIGN_STYLE=Manual \
+            DEVELOPMENT_TEAM="" \
+            ONLY_ACTIVE_ARCH=NO \
+            build
+
+      - name: Package DMG
+        run: |
+          APP="build/Build/Products/Release/SOC.app"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          lipo -archs "$APP/Contents/MacOS/SOC"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist"
+
+          mkdir -p dmg
+          cp -R "$APP" dmg/
+          ln -s /Applications dmg/Applications
+
+          DMG="SOC-Enrich-Tool-v${{ steps.version.outputs.version }}.dmg"
+          # hdiutil occasionally fails with "Resource busy" on CI runners: retry a few times
+          for attempt in 1 2 3; do
+            hdiutil create -volname "SOC Enrich Tool" -srcfolder dmg -ov -format UDZO "$DMG" && break
+            sleep 5
+          done
+          test -f "$DMG"
+          shasum -a 256 "$DMG" | tee "$DMG.sha256"
+          echo "DMG=$DMG" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SOC-Enrich-Tool-dmg
+          path: |
+            SOC-Enrich-Tool-*.dmg
+            SOC-Enrich-Tool-*.dmg.sha256
+
+      - name: Publish GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "$DMG" "$DMG.sha256" \
+            --title "SOC Enrich Tool $GITHUB_REF_NAME" \
+            --notes-file .github/release-notes.md \
+            --verify-tag
