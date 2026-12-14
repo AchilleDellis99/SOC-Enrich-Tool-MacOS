@@ -503,9 +503,9 @@ class IOCAnalyzerService: ObservableObject {
     private let abuseChHint = "abuse.ch APIs (URLhaus, MalwareBazaar, ThreatFox) require a free Auth-Key (auth.abuse.ch). Add it under API Keys."
     
     func analyzeIOC(_ input: String) async {
-        let value = InputValidator.normalize(input)
+        let normalized = InputValidator.normalize(input)
         await MainActor.run {
-            analyzedValue = value
+            analyzedValue = normalized
             isAnalyzing = true
             results = []
             overallThreatLevel = .unknown
@@ -514,7 +514,6 @@ class IOCAnalyzerService: ObservableObject {
             currentTask = "Detecting IOC type..."
         }
         
-        let normalized = InputValidator.normalize(input)
         let validation = InputValidator.validate(normalized)
         
         guard validation.isValid, let iocType = validation.detectedType else {
