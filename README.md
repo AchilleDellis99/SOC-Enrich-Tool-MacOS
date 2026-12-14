@@ -43,7 +43,7 @@ SOC Enrich Tool is designed to bridge **rapid triage** and **deep investigation*
 
 ## 🚀 Features
 
-- ⚡ **Instant Lookups** — Press ⏎ to analyze an IP, domain, URL, hash, ASN or email inside the app, with no browser tabs. The type buttons list the services so you open only the ones you need, or all of them with **Open all**.
+- ⚡ **Instant Lookups** — Press ⏎ in the menu bar for a **quick verdict right in the popover** (top sources included, no browser tabs); *Details* opens the full IOC Analyzer with the same results. The type buttons list the services so you open only the ones you need, or all of them with **Open all**.
 - 🧠 **Auto Data Recognition** — Detects IPv4/IPv6, domains, URLs, MD5/SHA-1/SHA-256 hashes, ASNs and email addresses.
 - 🩹 **Defanged IOC support** — Paste IOCs straight from reports: `hxxps://evil[.]com/path`, `1.2.3[.]4`, `user[@]domain[.]com`.
 - 📋 **Smart Clipboard Fill** — Auto-fills input with your last copied IOC (only when the clipboard contains a valid IOC).

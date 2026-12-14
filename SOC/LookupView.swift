@@ -13,6 +13,9 @@ struct LookupView: View {
     @ObservedObject private var localization = LocalizationManager.shared
     @ObservedObject private var historyManager = SearchHistoryManager.shared
     @ObservedObject private var serviceManager = ServiceManager.shared
+    @ObservedObject private var analyzer = IOCAnalyzerService.shared
+    /// Normalized IOC whose quick verdict is shown in the popover; nil hides the preview.
+    @State private var previewValue: String?
     
     @State private var input: String = ""
     @AppStorage("openInBackground") private var openInBackground = true
@@ -31,16 +34,21 @@ struct LookupView: View {
             
             Divider()
             
-            // Input Section with Validation
-            inputSection
-            
-            // Validation Feedback
-            validationFeedback
-            
-            // Search Buttons
-            searchButtonsSection
-            
-            Spacer()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    // Input Section with Validation
+                    inputSection
+                    
+                    // Validation Feedback
+                    validationFeedback
+                    
+                    // Quick verdict preview
+                    previewCard
+                    
+                    // Search Buttons
+                    searchButtonsSection
+                }
+            }
             
             Divider()
             
@@ -58,6 +66,7 @@ struct LookupView: View {
         }
         .onChange(of: input) { newValue in
             validationResult = InputValidator.validate(newValue)
+            if InputValidator.normalize(newValue) != previewValue { previewValue = nil }
             lastSearchType = ""
         }
         .sheet(item: $servicePickerType) { type in
@@ -443,14 +452,102 @@ struct LookupView: View {
         }
     }
     
-    /// Enter / "Analyze": analyze inside the app (IOC Analyzer) instead of opening browser tabs.
+    /// Enter / "Analyze": quick verdict inside the popover, no browser tabs.
+    /// Uses the shared analyzer, so "Details" shows the same results without re-querying.
     private func performAutoSearch() {
         let value = InputValidator.normalize(input)
-        guard validationResult.isValid, !value.isEmpty else {
+        guard validationResult.isValid, !value.isEmpty, !analyzer.isAnalyzing else {
             NSSound.beep()
             return
         }
-        AnalyzerRouter.shared.open(AnalyzerRouter.Request(text: value, mode: .single, autoRun: true))
+        previewValue = value
+        Task { await analyzer.analyzeIOC(value) }
+    }
+    
+    // MARK: - Quick Verdict Preview
+    
+    @ViewBuilder
+    private var previewCard: some View {
+        if let value = previewValue, analyzer.analyzedValue == value {
+            let lang = localization.currentLanguage
+            let verdict = analyzer.overallThreatLevel
+            let accent = analyzer.isAnalyzing ? Color.gray : verdict.color
+            
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text(L10n.get(.quickVerdict, for: lang))
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    Spacer()
+                    Button { previewValue = nil } label: {
+                        Image(systemName: "xmark").font(.caption)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundColor(.secondary)
+                }
+                
+                if analyzer.isAnalyzing {
+                    HStack(spacing: 8) {
+                        ProgressView().scaleEffect(0.6).frame(width: 16, height: 16)
+                        Text(analyzer.currentTask)
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                            .lineLimit(1)
+                    }
+                    ProgressView(value: analyzer.analysisProgress)
+                } else {
+                    HStack(spacing: 10) {
+                        Image(systemName: verdict.icon)
+                            .font(.title2)
+                            .foregroundColor(verdict.color)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(verdict.name(for: lang))
+                                .font(.headline)
+                                .foregroundColor(verdict.color)
+                            Text(previewSummary(lang))
+                                .font(.caption2)
+                                .foregroundColor(.secondary)
+                        }
+                        Spacer()
+                        Button(L10n.get(.details, for: lang)) {
+                            IOCAnalyzerWindowController.show(withInput: value)
+                        }
+                        .controlSize(.small)
+                    }
+                    
+                    ForEach(previewResults) { result in
+                        HStack(alignment: .top, spacing: 6) {
+                            Image(systemName: result.threatLevel.icon)
+                                .font(.caption)
+                                .foregroundColor(result.threatLevel.color)
+                                .frame(width: 14)
+                            Text(result.source)
+                                .font(.caption)
+                                .fontWeight(.semibold)
+                            Text(result.details.split(separator: "\n").first.map(String.init) ?? "")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+                }
+            }
+            .padding(10)
+            .background(RoundedRectangle(cornerRadius: 8).fill(accent.opacity(0.08)))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(accent.opacity(0.3), lineWidth: 1))
+        }
+    }
+    
+    /// The most relevant results first (malicious → suspicious → clean → unknown → info → error).
+    private var previewResults: [AnalysisResult] {
+        Array(analyzer.results.sorted { $0.threatLevel > $1.threatLevel }.prefix(4))
+    }
+    
+    private func previewSummary(_ lang: AppLanguage) -> String {
+        let failed = analyzer.results.filter { $0.threatLevel == .error }.count
+        var text = "\(analyzer.results.count - failed) \(L10n.get(.sourcesAnalyzed, for: lang))"
+        if failed > 0 { text += " · \(failed) \(L10n.get(.sourcesFailed, for: lang))" }
+        return text
     }
     
     /// Type buttons: show the list of services so the user opens only the ones needed.

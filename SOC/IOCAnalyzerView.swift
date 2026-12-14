@@ -77,6 +77,7 @@ struct L10n {
         case analyzeSelected, stop, exportReport, copyMarkdown, copyCSV, saveMarkdown, saveCSV
         case copied, rateLimitNote, truncatedNote, selectAll, selectNone, pending, hotkeyHint
         case analyzeInAppHint, chooseService, openAll, noServicesEnabled
+        case quickVerdict, details
     }
     
     static let strings: [AppLanguage: [Key: String]] = [
@@ -111,7 +112,8 @@ struct L10n {
             .rateLimitNote: "IOCs are analyzed one at a time with a short pause to respect free-tier rate limits. Exported reports contain defanged values.",
             .truncatedNote: "Only the first 100 IOCs are shown.",
             .selectAll: "All", .selectNone: "None", .pending: "Pending",
-            .analyzeInAppHint: "Analyze in the app, without opening browser tabs (⏎)",
+            .analyzeInAppHint: "Quick verdict right here, without opening browser tabs (⏎)",
+            .quickVerdict: "Quick verdict", .details: "Details",
             .chooseService: "Open a service", .openAll: "Open all", .noServicesEnabled: "No services enabled for this type.",
             .hotkeyHint: "Tip: copy an IOC or a whole email anywhere and press \(GlobalHotKey.displayString), or right-click selected text → Services → Enrich with SOC Enrich Tool."
         ],
@@ -146,7 +148,8 @@ struct L10n {
             .rateLimitNote: "Gli IOC vengono analizzati uno alla volta con una breve pausa, per rispettare i limiti delle API gratuite. I report esportati contengono valori defanged.",
             .truncatedNote: "Vengono mostrati solo i primi 100 IOC.",
             .selectAll: "Tutti", .selectNone: "Nessuno", .pending: "In attesa",
-            .analyzeInAppHint: "Analizza nell'app, senza aprire schede del browser (⏎)",
+            .analyzeInAppHint: "Verdetto rapido qui, senza aprire schede del browser (⏎)",
+            .quickVerdict: "Verdetto rapido", .details: "Dettagli",
             .chooseService: "Apri un servizio", .openAll: "Apri tutti", .noServicesEnabled: "Nessun servizio attivo per questo tipo.",
             .hotkeyHint: "Suggerimento: copia un IOC o un'intera email da qualsiasi app e premi \(GlobalHotKey.displayString), oppure tasto destro sul testo selezionato → Servizi → Enrich with SOC Enrich Tool."
         ],
@@ -492,13 +495,17 @@ class IOCAnalyzerService: ObservableObject {
     @Published var unshortenerResult: UnshortenerResult?
     @Published var analysisProgress: Double = 0
     @Published var currentTask: String = ""
+    /// Normalized value of the IOC the current `results` belong to.
+    @Published private(set) var analyzedValue: String = ""
     
     private let apiKeys = APIKeysManager.shared
     private let urlShorteners = ["bit.ly", "tinyurl.com", "t.co", "goo.gl", "ow.ly", "is.gd", "buff.ly", "adf.ly", "bit.do", "tiny.cc", "j.mp", "ad.fly", "shorturl.at", "rb.gy", "cutt.ly", "t.ly"]
     private let abuseChHint = "abuse.ch APIs (URLhaus, MalwareBazaar, ThreatFox) require a free Auth-Key (auth.abuse.ch). Add it under API Keys."
     
     func analyzeIOC(_ input: String) async {
+        let value = InputValidator.normalize(input)
         await MainActor.run {
+            analyzedValue = value
             isAnalyzing = true
             results = []
             overallThreatLevel = .unknown
