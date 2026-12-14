@@ -8,6 +8,7 @@
 
 import AppKit
 import Carbon
+import ServiceManagement
 
 // MARK: - Analyzer Router
 
@@ -16,7 +17,7 @@ import Carbon
 final class AnalyzerRouter: ObservableObject {
     static let shared = AnalyzerRouter()
 
-    enum Mode { case single, bulk }
+    enum Mode { case single, bulk, email }
 
     struct Request: Equatable {
         let id = UUID()
@@ -30,6 +31,11 @@ final class AnalyzerRouter: ObservableObject {
     private init() {}
 
     func route(text: String) {
+        // A raw email (e.g. Gmail "Show original") goes to the Email tab.
+        if EmailParser.looksLikeRawEmail(text) {
+            open(Request(text: text, mode: .email, autoRun: false))
+            return
+        }
         let iocs = IOCExtractor.extract(from: text)
         guard !iocs.isEmpty else {
             NSSound.beep()
@@ -71,6 +77,79 @@ final class ServicesProvider: NSObject {
     }
 }
 
+// MARK: - Hotkey Preferences
+
+/// The user's choice of global shortcut (a few safe presets, or off), persisted and applied live.
+final class HotKeyManager: ObservableObject {
+    static let shared = HotKeyManager()
+
+    struct Option: Identifiable, Hashable {
+        let id: String
+        let display: String
+        let keyCode: UInt32
+        let modifiers: UInt32
+    }
+
+    static let offID = "off"
+    static let options: [Option] = [
+        Option(id: "ctrl-opt-cmd-e", display: "⌃⌥⌘E", keyCode: UInt32(kVK_ANSI_E), modifiers: UInt32(controlKey | optionKey | cmdKey)),
+        Option(id: "ctrl-opt-cmd-i", display: "⌃⌥⌘I", keyCode: UInt32(kVK_ANSI_I), modifiers: UInt32(controlKey | optionKey | cmdKey)),
+        Option(id: "opt-shift-cmd-e", display: "⌥⇧⌘E", keyCode: UInt32(kVK_ANSI_E), modifiers: UInt32(optionKey | shiftKey | cmdKey)),
+        Option(id: "ctrl-shift-space", display: "⌃⇧Space", keyCode: UInt32(kVK_Space), modifiers: UInt32(controlKey | shiftKey))
+    ]
+
+    @Published var selectedID: String {
+        didSet {
+            UserDefaults.standard.set(selectedID, forKey: "globalHotKey")
+            register()
+        }
+    }
+
+    private var hotKey: GlobalHotKey?
+
+    var selected: Option? { Self.options.first { $0.id == selectedID } }
+    var displayString: String { selected?.display ?? "—" }
+
+    private init() {
+        selectedID = UserDefaults.standard.string(forKey: "globalHotKey") ?? Self.options[0].id
+    }
+
+    /// (Re)registers the selected shortcut; the previous one is released first.
+    func register() {
+        hotKey = nil
+        guard let option = selected else { return }
+        hotKey = GlobalHotKey(keyCode: option.keyCode, modifiers: option.modifiers) {
+            AnalyzerRouter.shared.analyzeClipboard()
+        }
+    }
+}
+
+// MARK: - Launch at Login
+
+enum LaunchAtLogin {
+    static var isEnabled: Bool {
+        SMAppService.mainApp.status == .enabled
+    }
+
+    /// Returns the resulting state. When macOS needs the user's approval, opens Login Items settings.
+    @discardableResult
+    static func set(_ enabled: Bool) -> Bool {
+        do {
+            if enabled {
+                try SMAppService.mainApp.register()
+            } else {
+                try SMAppService.mainApp.unregister()
+            }
+        } catch {
+            NSSound.beep()
+        }
+        if enabled && SMAppService.mainApp.status == .requiresApproval {
+            SMAppService.openSystemSettingsLoginItems()
+        }
+        return isEnabled
+    }
+}
+
 // MARK: - Global Hotkey
 
 /// System-wide hotkey through the Carbon Event Manager. It works inside the App Sandbox
@@ -80,14 +159,7 @@ final class GlobalHotKey {
     private var handlerRef: EventHandlerRef?
     private let action: () -> Void
 
-    /// ⌃⌥⌘E
-    static let defaultKeyCode = UInt32(kVK_ANSI_E)
-    static let defaultModifiers = UInt32(cmdKey | optionKey | controlKey)
-    static let displayString = "⌃⌥⌘E"
-
-    init(keyCode: UInt32 = GlobalHotKey.defaultKeyCode,
-         modifiers: UInt32 = GlobalHotKey.defaultModifiers,
-         action: @escaping () -> Void) {
+    init(keyCode: UInt32, modifiers: UInt32, action: @escaping () -> Void) {
         self.action = action
 
         var eventType = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))

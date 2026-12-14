@@ -78,6 +78,10 @@ struct L10n {
         case copied, rateLimitNote, truncatedNote, selectAll, selectNone, pending, hotkeyHint
         case analyzeInAppHint, chooseService, openAll, noServicesEnabled
         case quickVerdict, details
+        case email, emailTitle, emailDesc, dropEml, chooseFile, pasteSource, notAnEmail, msgUnsupported, unreadableFile
+        case riskHigh, riskMedium, riskLow, riskNone, analyzeIOCs, copyReport, headers, originatingIP
+        case signals, receivedPath, attachments, links
+        case cachedResult, refresh, clearCache, launchAtLogin, globalShortcut, off
     }
     
     static let strings: [AppLanguage: [Key: String]] = [
@@ -114,8 +118,20 @@ struct L10n {
             .selectAll: "All", .selectNone: "None", .pending: "Pending",
             .analyzeInAppHint: "Quick verdict right here, without opening browser tabs (⏎)",
             .quickVerdict: "Quick verdict", .details: "Details",
+            .email: "Email", .emailTitle: "Analyze a suspicious email",
+            .emailDesc: "Drop a .eml file (Mail: File → Save As → Raw Message Source; Outlook: save or drag as .eml) or paste the original source (Gmail: ⋮ → Show original). Nothing is sent anywhere until you analyze the IOCs.",
+            .dropEml: "Drop a .eml file here", .chooseFile: "Choose file…", .pasteSource: "Paste source",
+            .notAnEmail: "This does not look like an email: no headers found.",
+            .msgUnsupported: "Outlook .msg files are not supported: save the message as .eml and try again.",
+            .unreadableFile: "The file could not be read.",
+            .riskHigh: "Probable phishing", .riskMedium: "Suspicious", .riskLow: "Some red flags", .riskNone: "No strong signals",
+            .analyzeIOCs: "Analyze IOCs", .copyReport: "Copy report", .headers: "Headers",
+            .originatingIP: "Originating IP", .signals: "Signals", .receivedPath: "Received path (origin first)",
+            .attachments: "Attachments", .links: "Links",
+            .cachedResult: "Cached result from", .refresh: "Refresh", .clearCache: "Clear cache",
+            .launchAtLogin: "Open at login", .globalShortcut: "Global shortcut", .off: "Off",
             .chooseService: "Open a service", .openAll: "Open all", .noServicesEnabled: "No services enabled for this type.",
-            .hotkeyHint: "Tip: copy an IOC or a whole email anywhere and press \(GlobalHotKey.displayString), or right-click selected text → Services → Enrich with SOC Enrich Tool."
+            .hotkeyHint: "Tip: copy an IOC or a whole email anywhere and press {hotkey}, or right-click selected text → Services → Enrich with SOC Enrich Tool."
         ],
         .italian: [
             .title: "IOC Analyzer", .subtitle: "Analisi Threat Intelligence",
@@ -150,8 +166,20 @@ struct L10n {
             .selectAll: "Tutti", .selectNone: "Nessuno", .pending: "In attesa",
             .analyzeInAppHint: "Verdetto rapido qui, senza aprire schede del browser (⏎)",
             .quickVerdict: "Verdetto rapido", .details: "Dettagli",
+            .email: "Email", .emailTitle: "Analizza un'email sospetta",
+            .emailDesc: "Trascina un file .eml (Mail: Archivio → Salva come → Sorgente messaggio; Outlook: salva o trascina come .eml) oppure incolla il sorgente originale (Gmail: ⋮ → Mostra originale). Nulla viene inviato finché non analizzi gli IOC.",
+            .dropEml: "Trascina qui un file .eml", .chooseFile: "Scegli file…", .pasteSource: "Incolla sorgente",
+            .notAnEmail: "Non sembra un'email: nessun header trovato.",
+            .msgUnsupported: "I file .msg di Outlook non sono supportati: salva il messaggio come .eml e riprova.",
+            .unreadableFile: "Impossibile leggere il file.",
+            .riskHigh: "Probabile phishing", .riskMedium: "Sospetta", .riskLow: "Qualche campanello d'allarme", .riskNone: "Nessun segnale forte",
+            .analyzeIOCs: "Analizza IOC", .copyReport: "Copia report", .headers: "Header",
+            .originatingIP: "IP di origine", .signals: "Segnali", .receivedPath: "Percorso Received (dall'origine)",
+            .attachments: "Allegati", .links: "Link",
+            .cachedResult: "Risultato in cache di", .refresh: "Aggiorna", .clearCache: "Svuota cache",
+            .launchAtLogin: "Apri al login", .globalShortcut: "Scorciatoia globale", .off: "Disattivata",
             .chooseService: "Apri un servizio", .openAll: "Apri tutti", .noServicesEnabled: "Nessun servizio attivo per questo tipo.",
-            .hotkeyHint: "Suggerimento: copia un IOC o un'intera email da qualsiasi app e premi \(GlobalHotKey.displayString), oppure tasto destro sul testo selezionato → Servizi → Enrich with SOC Enrich Tool."
+            .hotkeyHint: "Suggerimento: copia un IOC o un'intera email da qualsiasi app e premi {hotkey}, oppure tasto destro sul testo selezionato → Servizi → Enrich with SOC Enrich Tool."
         ],
         .spanish: [
             .title: "IOC Analyzer", .subtitle: "Análisis de Inteligencia de Amenazas",
@@ -464,6 +492,55 @@ class APIKeysManager: ObservableObject {
     }
 }
 
+// MARK: - Analysis Cache
+
+/// In-memory cache of recent analyses, so re-analyzing an IOC (single or bulk) does not
+/// spend free-tier API quota. Results with failed sources are not cached.
+final class AnalysisCache {
+    static let shared = AnalysisCache()
+    static let lifetime: TimeInterval = 6 * 60 * 60
+    
+    struct Entry {
+        let results: [AnalysisResult]
+        let date: Date
+    }
+    
+    private var entries: [String: Entry] = [:]
+    private let lock = NSLock()
+    
+    /// The key includes which API keys are configured: adding a key must trigger fresh queries.
+    static func key(for value: String, apiKeys: APIKeysManager) -> String {
+        let configured = [apiKeys.virusTotalAPIKey, apiKeys.abuseIPDBAPIKey, apiKeys.alienVaultOTXAPIKey, apiKeys.abuseChAuthKey]
+            .map { $0.isEmpty ? "0" : "1" }
+            .joined()
+        return "\(value.lowercased())|\(configured)|\(apiKeys.allowDirectURLResolution ? 1 : 0)"
+    }
+    
+    func entry(for key: String) -> Entry? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let entry = entries[key] else { return nil }
+        guard Date().timeIntervalSince(entry.date) < Self.lifetime else {
+            entries[key] = nil
+            return nil
+        }
+        return entry
+    }
+    
+    func store(_ results: [AnalysisResult], for key: String) {
+        guard !results.isEmpty, !results.contains(where: { $0.threatLevel == .error }) else { return }
+        lock.lock()
+        defer { lock.unlock() }
+        entries[key] = Entry(results: results, date: Date())
+    }
+    
+    func clear() {
+        lock.lock()
+        defer { lock.unlock() }
+        entries.removeAll()
+    }
+}
+
 // MARK: - HTTP Helpers
 
 private struct HTTPStatusError: LocalizedError {
@@ -497,15 +574,18 @@ class IOCAnalyzerService: ObservableObject {
     @Published var currentTask: String = ""
     /// Normalized value of the IOC the current `results` belong to.
     @Published private(set) var analyzedValue: String = ""
+    /// Set when the current results come from `AnalysisCache` instead of fresh queries.
+    @Published private(set) var cachedAt: Date?
     
     private let apiKeys = APIKeysManager.shared
     private let urlShorteners = ["bit.ly", "tinyurl.com", "t.co", "goo.gl", "ow.ly", "is.gd", "buff.ly", "adf.ly", "bit.do", "tiny.cc", "j.mp", "ad.fly", "shorturl.at", "rb.gy", "cutt.ly", "t.ly"]
     private let abuseChHint = "abuse.ch APIs (URLhaus, MalwareBazaar, ThreatFox) require a free Auth-Key (auth.abuse.ch). Add it under API Keys."
     
-    func analyzeIOC(_ input: String) async {
+    func analyzeIOC(_ input: String, useCache: Bool = true) async {
         let normalized = InputValidator.normalize(input)
         await MainActor.run {
             analyzedValue = normalized
+            cachedAt = nil
             isAnalyzing = true
             results = []
             overallThreatLevel = .unknown
@@ -525,6 +605,26 @@ class IOCAnalyzerService: ObservableObject {
         }
         
         let value = InputValidator.lookupValue(for: iocType, from: normalized)
+        
+        // Same IOC analyzed recently with the same configuration: reuse the results.
+        let cacheKey = AnalysisCache.key(for: normalized, apiKeys: apiKeys)
+        if useCache, let cached = AnalysisCache.shared.entry(for: cacheKey) {
+            await MainActor.run {
+                results = cached.results
+                overallThreatLevel = ThreatLevel.overall(of: cached.results)
+                cachedAt = cached.date
+                isAnalyzing = false
+                analysisProgress = 1.0
+                IOCAnalyzerHistoryManager.shared.addRecord(
+                    value: normalized,
+                    type: iocType.displayName,
+                    verdict: overallThreatLevel.rawString,
+                    sourcesCount: cached.results.filter { $0.threatLevel != .error }.count,
+                    source: "analyzer"
+                )
+            }
+            return
+        }
         
         // Shortened URL: resolving it contacts the remote server, so only do it when allowed.
         if iocType == .domain, isShortener(value) {
@@ -547,6 +647,7 @@ class IOCAnalyzerService: ObservableObject {
             overallThreatLevel = ThreatLevel.overall(of: results)
             isAnalyzing = false
             analysisProgress = 1.0
+            AnalysisCache.shared.store(results, for: cacheKey)
             
             IOCAnalyzerHistoryManager.shared.addRecord(
                 value: normalized,
@@ -1166,6 +1267,7 @@ struct IOCAnalyzerView: View {
     @StateObject private var analyzer = IOCAnalyzerService.shared
     @StateObject private var apiKeys = APIKeysManager.shared
     @ObservedObject private var localization = LocalizationManager.shared
+    @ObservedObject private var hotKeys = HotKeyManager.shared
     
     @State private var input: String = ""
     @State private var showingAPISettings = false
@@ -1187,11 +1289,14 @@ struct IOCAnalyzerView: View {
                 TabButton(title: L10n.get(.bulk, for: lang), icon: "list.bullet.rectangle", isSelected: selectedTab == 1) {
                     selectedTab = 1
                 }
-                TabButton(title: DashboardL10n.get(.dashboard, for: lang), icon: "chart.bar.fill", isSelected: selectedTab == 2) {
+                TabButton(title: L10n.get(.email, for: lang), icon: "envelope.open", isSelected: selectedTab == 2) {
                     selectedTab = 2
                 }
-                TabButton(title: DashboardL10n.get(.history, for: lang), icon: "clock.arrow.circlepath", isSelected: selectedTab == 3) {
+                TabButton(title: DashboardL10n.get(.dashboard, for: lang), icon: "chart.bar.fill", isSelected: selectedTab == 3) {
                     selectedTab = 3
+                }
+                TabButton(title: DashboardL10n.get(.history, for: lang), icon: "clock.arrow.circlepath", isSelected: selectedTab == 4) {
+                    selectedTab = 4
                 }
             }
             .padding(.horizontal, 16)
@@ -1207,8 +1312,14 @@ struct IOCAnalyzerView: View {
             case 1:
                 BulkAnalysisView(lang: lang)
             case 2:
-                DashboardView()
+                EmailAnalysisView(lang: lang) { iocs in
+                    BulkAnalysisModel.shared.load(iocs: iocs)
+                    selectedTab = 1
+                    BulkAnalysisModel.shared.start()
+                }
             case 3:
+                DashboardView()
+            case 4:
                 HistoryListView()
             default:
                 analyzerTabContent
@@ -1389,7 +1500,7 @@ struct IOCAnalyzerView: View {
                 Spacer()
             }
             
-            Label(L10n.get(.hotkeyHint, for: lang), systemImage: "keyboard")
+            Label(L10n.get(.hotkeyHint, for: lang).replacingOccurrences(of: "{hotkey}", with: hotKeys.displayString), systemImage: "keyboard")
                 .font(.caption2)
                 .foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1439,6 +1550,19 @@ struct IOCAnalyzerView: View {
                     Text(L10n.get(.inconclusiveHint, for: lang))
                         .font(.caption2).foregroundColor(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
+                }
+                if let cachedAt = analyzer.cachedAt {
+                    HStack(spacing: 6) {
+                        Image(systemName: "clock.arrow.circlepath")
+                        Text("\(L10n.get(.cachedResult, for: lang)) \(RelativeDateTimeFormatter().localizedString(for: cachedAt, relativeTo: Date()))")
+                        Button(L10n.get(.refresh, for: lang)) {
+                            let value = analyzer.analyzedValue
+                            Task { await analyzer.analyzeIOC(value, useCache: false) }
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
                 }
             }
             Spacer()
@@ -1491,6 +1615,9 @@ struct IOCAnalyzerView: View {
         case .bulk:
             selectedTab = 1
             BulkAnalysisModel.shared.load(text: request.text)
+        case .email:
+            selectedTab = 2
+            EmailAnalysisModel.shared.load(text: request.text, name: L10n.get(.pasteSource, for: lang))
         }
     }
     
@@ -1632,6 +1759,8 @@ struct APISettingsSheet: View {
             Divider()
             
             HStack {
+                Button(L10n.get(.clearCache, for: lang)) { AnalysisCache.shared.clear() }
+                    .buttonStyle(.borderless)
                 Spacer()
                 Button(L10n.get(.done, for: lang)) { dismiss() }.buttonStyle(.borderedProminent)
             }

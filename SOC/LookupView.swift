@@ -14,6 +14,8 @@ struct LookupView: View {
     @ObservedObject private var historyManager = SearchHistoryManager.shared
     @ObservedObject private var serviceManager = ServiceManager.shared
     @ObservedObject private var analyzer = IOCAnalyzerService.shared
+    @ObservedObject private var hotKeys = HotKeyManager.shared
+    @State private var launchAtLogin = LaunchAtLogin.isEnabled
     /// Normalized IOC whose quick verdict is shown in the popover; nil hides the preview.
     @State private var previewValue: String?
     
@@ -45,8 +47,25 @@ struct LookupView: View {
                     // Quick verdict preview
                     previewCard
                     
-                    // Search Buttons
-                    searchButtonsSection
+                    // Search Buttons, or the service list for the chosen type.
+                    // Inline rather than a sheet: a sheet on the popover stays stuck
+                    // when the popover closes because the browser came to the front.
+                    if let type = servicePickerType {
+                        ServicePickerView(
+                            type: type,
+                            value: InputValidator.normalize(input),
+                            openInBackground: openInBackground,
+                            onOpenAll: {
+                                servicePickerType = nil
+                                performSearch(type: type)
+                            },
+                            onOpenOne: { recordSearch(type: type, sourcesCount: 1) },
+                            onClose: { servicePickerType = nil }
+                        )
+                        .id(type) // fresh "opened" state per type
+                    } else {
+                        searchButtonsSection
+                    }
                 }
             }
             
@@ -67,19 +86,8 @@ struct LookupView: View {
         .onChange(of: input) { newValue in
             validationResult = InputValidator.validate(newValue)
             if InputValidator.normalize(newValue) != previewValue { previewValue = nil }
+            servicePickerType = nil
             lastSearchType = ""
-        }
-        .sheet(item: $servicePickerType) { type in
-            ServicePickerView(
-                type: type,
-                value: InputValidator.normalize(input),
-                onOpenAll: {
-                    servicePickerType = nil
-                    performSearch(type: type)
-                },
-                onOpenOne: { recordSearch(type: type, sourcesCount: 1) },
-                onClose: { servicePickerType = nil }
-            )
         }
         .sheet(isPresented: $showingHistory) {
             HistoryView(onSelect: { record in
@@ -416,6 +424,34 @@ struct LookupView: View {
                 }
             }
             .toggleStyle(.checkbox)
+            
+            HStack {
+                Toggle(isOn: Binding(
+                    get: { launchAtLogin },
+                    set: { launchAtLogin = LaunchAtLogin.set($0) }
+                )) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "power")
+                            .foregroundColor(.green)
+                        Text(L10n.get(.launchAtLogin, for: localization.currentLanguage))
+                    }
+                }
+                .toggleStyle(.checkbox)
+                
+                Spacer()
+                
+                Picker(selection: $hotKeys.selectedID) {
+                    ForEach(HotKeyManager.options) { option in
+                        Text(option.display).tag(option.id)
+                    }
+                    Text(L10n.get(.off, for: localization.currentLanguage)).tag(HotKeyManager.offID)
+                } label: {
+                    Image(systemName: "keyboard")
+                }
+                .pickerStyle(.menu)
+                .fixedSize()
+                .help(L10n.get(.globalShortcut, for: localization.currentLanguage))
+            }
         }
         .font(.subheadline)
     }
@@ -547,6 +583,7 @@ struct LookupView: View {
         let failed = analyzer.results.filter { $0.threatLevel == .error }.count
         var text = "\(analyzer.results.count - failed) \(L10n.get(.sourcesAnalyzed, for: lang))"
         if failed > 0 { text += " · \(failed) \(L10n.get(.sourcesFailed, for: lang))" }
+        if analyzer.cachedAt != nil { text += " · cache" }
         return text
     }
     
@@ -964,14 +1001,12 @@ struct HistoryRow: View {
 
 // MARK: - Service Picker
 
-extension ArtifactType: Identifiable {
-    var id: String { rawValue }
-}
-
 /// Lists the enabled services for one IOC type so the user opens only the ones needed.
 struct ServicePickerView: View {
     let type: ArtifactType
     let value: String
+    /// When true, links open without bringing the browser forward, so the popover stays open.
+    let openInBackground: Bool
     let onOpenAll: () -> Void
     let onOpenOne: () -> Void
     let onClose: () -> Void
@@ -1006,14 +1041,11 @@ struct ServicePickerView: View {
             if links.isEmpty {
                 Text(L10n.get(.noServicesEnabled, for: lang))
                     .font(.callout).foregroundColor(.secondary)
-                Spacer()
             } else {
-                ScrollView {
-                    VStack(spacing: 6) {
+                VStack(spacing: 6) {
                         ForEach(links) { link in
                             Button {
-                                // A single, explicit choice: open it in front
-                                LinkOpener.open(link.url, inBackground: false)
+                                LinkOpener.open(link.url, inBackground: openInBackground)
                                 if opened.isEmpty { onOpenOne() }
                                 opened.insert(link.service.id)
                             } label: {
@@ -1032,7 +1064,6 @@ struct ServicePickerView: View {
                             }
                             .buttonStyle(.plain)
                         }
-                    }
                 }
             }
             
@@ -1045,8 +1076,8 @@ struct ServicePickerView: View {
                     .disabled(links.isEmpty)
             }
         }
-        .padding(16)
-        .frame(width: 360, height: 460)
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.05)))
     }
 }
 

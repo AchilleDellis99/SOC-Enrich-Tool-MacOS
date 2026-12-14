@@ -159,3 +159,120 @@ final class DefangTests: XCTestCase {
         }
     }
 }
+
+final class EmailParserTests: XCTestCase {
+    /// Phishing sample: brand display name, Reply-To elsewhere, SPF/DMARC fail, mismatched link,
+    /// HTML in quoted-printable, a double-extension attachment in base64 ("hello").
+    private let sample = """
+    Received: from mx.victim.example (mx.victim.example [10.0.0.5])\r
+    \tby mailstore.victim.example with LMTP; Mon, 14 Dec 2026 10:00:05 +0000\r
+    Received: from mail.paypa1-secure.com (unknown [185.220.101.4])\r
+    \tby mx.victim.example with ESMTPS id abc123; Mon, 14 Dec 2026 10:00:00 +0000\r
+    Authentication-Results: mx.victim.example; spf=fail smtp.mailfrom=paypa1-secure.com;\r
+    \tdkim=none; dmarc=fail header.from=paypa1-secure.com\r
+    From: =?utf-8?B?UGF5UGFsIFNlcnZpY2U=?= <service@paypa1-secure.com>\r
+    Reply-To: support@collector.example.net\r
+    Return-Path: <bounce@paypa1-secure.com>\r
+    To: victim@victim.example\r
+    Subject: Urgent: verify your account\r
+    Date: Mon, 14 Dec 2026 10:00:00 +0000\r
+    Message-ID: <abc@paypa1-secure.com>\r
+    MIME-Version: 1.0\r
+    Content-Type: multipart/mixed; boundary="XYZ"\r
+    \r
+    This is a multi-part message.\r
+    --XYZ\r
+    Content-Type: text/html; charset=utf-8\r
+    Content-Transfer-Encoding: quoted-printable\r
+    \r
+    <p>Dear customer,</p><a href=3D"https://login.paypa1-secure.com/verify?id=3D1">https://www.paypal.=\r
+    com/signin</a>\r
+    --XYZ\r
+    Content-Type: application/octet-stream; name="invoice.pdf.exe"\r
+    Content-Disposition: attachment; filename="invoice.pdf.exe"\r
+    Content-Transfer-Encoding: base64\r
+    \r
+    aGVsbG8=\r
+    --XYZ--\r
+    """
+
+    func testHeadersAndAuthentication() {
+        let report = EmailParser.parse(text: sample)
+        XCTAssertEqual(report.subject, "Urgent: verify your account")
+        XCTAssertEqual(report.from?.name, "PayPal Service")
+        XCTAssertEqual(report.from?.address, "service@paypa1-secure.com")
+        XCTAssertEqual(report.replyTo?.address, "support@collector.example.net")
+        XCTAssertEqual(report.returnPath, "bounce@paypa1-secure.com")
+        XCTAssertEqual(report.auth.spf, .fail)
+        XCTAssertEqual(report.auth.dkim, .none)
+        XCTAssertEqual(report.auth.dmarc, .fail)
+    }
+
+    func testReceivedPathAndOriginatingIP() {
+        let report = EmailParser.parse(text: sample)
+        XCTAssertEqual(report.received.count, 2)
+        XCTAssertEqual(report.received.first?.from, "mail.paypa1-secure.com")
+        XCTAssertEqual(report.received.first?.ip, "185.220.101.4")
+        XCTAssertEqual(report.originatingIP, "185.220.101.4", "private hops are skipped")
+    }
+
+    func testAttachmentHash() {
+        let report = EmailParser.parse(text: sample)
+        XCTAssertEqual(report.attachments.count, 1)
+        XCTAssertEqual(report.attachments.first?.filename, "invoice.pdf.exe")
+        XCTAssertEqual(report.attachments.first?.size, 5)
+        XCTAssertEqual(report.attachments.first?.sha256, "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824")
+    }
+
+    func testLinksAndSignals() {
+        let report = EmailParser.parse(text: sample)
+        let link = report.links.first { $0.url.contains("login.paypa1-secure.com") }
+        XCTAssertNotNil(link)
+        XCTAssertEqual(link?.mismatched, true, "text shows paypal.com but opens paypa1-secure.com")
+
+        let titles = Set(report.signals.map { $0.title })
+        XCTAssertTrue(titles.contains("SPF fail"))
+        XCTAssertTrue(titles.contains("DMARC fail"))
+        XCTAssertTrue(titles.contains("Reply-To differs from sender"))
+        XCTAssertTrue(titles.contains("Display name impersonation"))
+        XCTAssertTrue(titles.contains("Link text does not match destination"))
+        XCTAssertTrue(titles.contains("Double extension attachment"))
+        XCTAssertTrue(titles.contains("Pressure wording in subject"))
+        XCTAssertEqual(report.risk, .high)
+    }
+
+    func testIOCsForBulk() {
+        let report = EmailParser.parse(text: sample)
+        let values = report.iocs.map { $0.value }
+        XCTAssertEqual(values.first, "185.220.101.4", "originating IP comes first")
+        XCTAssertTrue(values.contains("service@paypa1-secure.com"))
+        XCTAssertTrue(values.contains("paypa1-secure.com"))
+        XCTAssertTrue(values.contains("2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"))
+        XCTAssertFalse(values.contains("10.0.0.5"), "private IPs are not IOCs")
+    }
+
+    func testLooksLikeRawEmail() {
+        XCTAssertTrue(EmailParser.looksLikeRawEmail(sample))
+        XCTAssertFalse(EmailParser.looksLikeRawEmail("evil.com 1.2.3.4"))
+    }
+
+    func testCleanMessageHasNoHighSignals() {
+        let clean = """
+        Authentication-Results: mx.example.org; spf=pass; dkim=pass; dmarc=pass\r
+        From: Alice <alice@example.org>\r
+        Subject: Lunch\r
+        \r
+        See you at noon.\r
+        """
+        let report = EmailParser.parse(text: clean)
+        XCTAssertLessThan(report.risk, .medium)
+        XCTAssertTrue(report.attachments.isEmpty)
+    }
+
+    func testQuotedPrintableAndParameters() {
+        XCTAssertEqual(String(data: EmailParser.decodeQuotedPrintable("caf=C3=A9 =\nbar"), encoding: .utf8), "café bar")
+        let parsed = EmailParser.parseParameters("attachment; filename*=utf-8''fattura%20marzo.zip")
+        XCTAssertEqual(parsed.main, "attachment")
+        XCTAssertEqual(parsed.params["filename"], "fattura marzo.zip")
+    }
+}
