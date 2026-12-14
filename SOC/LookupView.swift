@@ -14,6 +14,8 @@ struct LookupView: View {
     @ObservedObject private var historyManager = SearchHistoryManager.shared
     @ObservedObject private var serviceManager = ServiceManager.shared
     @ObservedObject private var analyzer = IOCAnalyzerService.shared
+    @ObservedObject private var hotKeys = HotKeyManager.shared
+    @State private var launchAtLogin = LaunchAtLogin.isEnabled
     /// Normalized IOC whose quick verdict is shown in the popover; nil hides the preview.
     @State private var previewValue: String?
     
@@ -416,6 +418,34 @@ struct LookupView: View {
                 }
             }
             .toggleStyle(.checkbox)
+            
+            HStack {
+                Toggle(isOn: Binding(
+                    get: { launchAtLogin },
+                    set: { launchAtLogin = LaunchAtLogin.set($0) }
+                )) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "power")
+                            .foregroundColor(.green)
+                        Text(L10n.get(.launchAtLogin, for: localization.currentLanguage))
+                    }
+                }
+                .toggleStyle(.checkbox)
+                
+                Spacer()
+                
+                Picker(selection: $hotKeys.selectedID) {
+                    ForEach(HotKeyManager.options) { option in
+                        Text(option.display).tag(option.id)
+                    }
+                    Text(L10n.get(.off, for: localization.currentLanguage)).tag(HotKeyManager.offID)
+                } label: {
+                    Image(systemName: "keyboard")
+                }
+                .pickerStyle(.menu)
+                .fixedSize()
+                .help(L10n.get(.globalShortcut, for: localization.currentLanguage))
+            }
         }
         .font(.subheadline)
     }
@@ -547,6 +577,7 @@ struct LookupView: View {
         let failed = analyzer.results.filter { $0.threatLevel == .error }.count
         var text = "\(analyzer.results.count - failed) \(L10n.get(.sourcesAnalyzed, for: lang))"
         if failed > 0 { text += " · \(failed) \(L10n.get(.sourcesFailed, for: lang))" }
+        if analyzer.cachedAt != nil { text += " · cache" }
         return text
     }
     

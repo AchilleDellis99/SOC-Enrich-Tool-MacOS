@@ -37,6 +37,7 @@ SOC Enrich Tool is designed to bridge **rapid triage** and **deep investigation*
 
 - 📨 **Bulk IOC extraction** — Paste a suspicious email, a threat report or raw logs: every IOC is extracted (defanged ones too), de-duplicated, analyzed in one go and exported as a **Markdown or CSV report** with defanged values, ready for your ticket.
 - ⌨️ **Analyze from anywhere** — Copy an IOC (or a whole email) in any app and press **⌃⌥⌘E**, or select text → right-click → **Services → Enrich with SOC Enrich Tool**.
+- ✉️ **Email analyzer** — Drop a suspicious `.eml` (or paste Gmail's *Show original*): SPF/DKIM/DMARC, Received path and originating IP, phishing signals (brand impersonation, Reply-To mismatch, deceptive links, dangerous attachments) and attachment SHA-256 hashes, with one click to analyze every IOC in bulk.
 - 🆓 **More intelligence without API keys** — Domain age via RDAP (newly registered domains are flagged), Shodan InternetDB (open ports, known CVEs, malicious tags) and ThreatFox (malware families and C2s).
 
 ---
@@ -169,14 +170,35 @@ Open the IOC Analyzer → **Bulk** tab, paste any text and press **Extract IOCs*
 - Up to 100 IOCs per batch, analyzed one at a time with a short pause to respect free API rate limits.
 - **Export**: Markdown (summary table + per-source details) or CSV, copied to the clipboard or saved to a file. IOC values are **defanged** so the report is safe to paste in tickets and chats.
 
+## ✉️ Email Analysis
+
+Open the IOC Analyzer → **Email** tab and drop a `.eml` file, choose it, or paste the raw source.
+
+| Mail client | How to get the original |
+|-------------|-------------------------|
+| Apple Mail | File → Save As → *Raw Message Source* (`.eml`) |
+| Outlook (Mac) | Drag the message to Finder, or File → Save As `.eml` |
+| Gmail | ⋮ → *Show original* → copy, then **Paste source** |
+
+The report shows:
+
+- **Authentication**: SPF, DKIM, DMARC results from the receiving server.
+- **Received path** from origin to your mailbox, with the **originating IP** (first public hop).
+- **Signals**: display-name brand impersonation, spoofed address in the display name, Reply-To / Return-Path on other domains, link text that does not match its destination, links to raw IPs or shorteners, dangerous or double-extension attachments, archives, pressure wording.
+- **Attachments** with SHA-256, **links** (shown defanged).
+- **Analyze IOCs**: sends originating IP, sender, attachment hashes and links to the Bulk tab and starts the analysis. **Copy report** puts a defanged Markdown triage note on the clipboard.
+
+Parsing happens locally: nothing leaves your Mac until you analyze the IOCs. Outlook `.msg` files are not supported (save as `.eml`).
+
 ## ⌨️ Quick Actions
 
 | Action | How |
 |--------|-----|
-| Analyze the clipboard | **⌃⌥⌘E** anywhere, or menu bar icon → right-click → *Analyze Clipboard* |
+| Analyze the clipboard | **⌃⌥⌘E** anywhere (configurable in the menu bar popover, or off), or menu bar icon → right-click → *Analyze Clipboard* |
 | Analyze selected text | Select text in any app → right-click → **Services → Enrich with SOC Enrich Tool** |
 
-One IOC is analyzed immediately; text with several IOCs opens the Bulk tab.
+One IOC is analyzed immediately, text with several IOCs opens the Bulk tab, and a raw email opens the Email tab.
+**Open at login** can be enabled from the menu bar popover.
 The Services entry may need to be enabled once in *System Settings → Keyboard → Keyboard Shortcuts → Services*.
 
 ---
@@ -195,6 +217,9 @@ Each source returns one of these states:
 
 Free sources used without any key: IPInfo, HackerTarget, Google DNS, **RDAP** (domain age: registered < 30 days ago → Suspicious),
 **Shodan InternetDB** (ports, CVEs; `c2`/`malware`/`compromised` tags → Malicious) and RIPEstat.
+
+Results are **cached for 6 hours** (in memory, only when every source answered), so re-analyzing an IOC, in single or bulk mode,
+does not spend API quota. *Refresh* forces new queries; *Clear cache* is in the API Keys sheet.
 
 The overall verdict is the worst reputation verdict. If no source returned one, it is **Unknown**, never "Clean":
 absence of evidence is not evidence of safety.

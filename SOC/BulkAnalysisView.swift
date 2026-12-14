@@ -52,6 +52,15 @@ class BulkAnalysisModel: ObservableObject {
         extract()
     }
 
+    /// Loads IOCs that were already extracted elsewhere (e.g. from an email).
+    func load(iocs: [ExtractedIOC]) {
+        stop()
+        text = iocs.map { $0.value }.joined(separator: "\n")
+        truncated = iocs.count > Self.maxItems
+        items = iocs.prefix(Self.maxItems).map { BulkItem(ioc: $0) }
+        didExtract = true
+    }
+
     func extract() {
         stop()
         let found = IOCExtractor.extract(from: text, limit: Self.maxItems + 1)
@@ -91,9 +100,11 @@ class BulkAnalysisModel: ObservableObject {
         let delay = Self.delayBetweenItems
 
         task = Task { [weak self] in
-            for (index, id) in ids.enumerated() {
+            var previousWasCached = true
+            for id in ids {
                 if Task.isCancelled { break }
-                if index > 0 { try? await Task.sleep(nanoseconds: delay) }
+                // Pause only after real queries; cached results cost no API quota.
+                if !previousWasCached { try? await Task.sleep(nanoseconds: delay) }
                 if Task.isCancelled { break }
                 guard let self = self else { return }
 
@@ -108,6 +119,7 @@ class BulkAnalysisModel: ObservableObject {
                 let analyzer = IOCAnalyzerService()
                 await analyzer.analyzeIOC(value)
 
+                previousWasCached = await MainActor.run { analyzer.cachedAt != nil }
                 await MainActor.run {
                     if let idx = self.items.firstIndex(where: { $0.id == id }) {
                         self.items[idx].results = analyzer.results

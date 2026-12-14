@@ -49,7 +49,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var eventMonitor: Any?
     private let popoverState = PopoverState()
     private let servicesProvider = ServicesProvider()
-    private var hotKey: GlobalHotKey?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Configura l'icona nella menu bar
@@ -87,9 +86,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSUpdateDynamicServices()
         
         // Global hotkey: analyze whatever IOC (or text with IOCs) is in the clipboard
-        hotKey = GlobalHotKey {
-            AnalyzerRouter.shared.analyzeClipboard()
-        }
+        HotKeyManager.shared.register()
     }
     
     private func setupContextMenu() {
@@ -100,7 +97,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         
         menu.addItem(NSMenuItem.separator())
         
-        let clipboardItem = NSMenuItem(title: "Analyze Clipboard (\(GlobalHotKey.displayString))", action: #selector(analyzeClipboard), keyEquivalent: "")
+        let clipboardItem = NSMenuItem(title: "Analyze Clipboard", action: #selector(analyzeClipboard), keyEquivalent: "")
         clipboardItem.image = NSImage(systemSymbolName: "doc.on.clipboard", accessibilityDescription: nil)
         menu.addItem(clipboardItem)
         
