@@ -159,6 +159,13 @@ class ServiceManager: ObservableObject {
 
 // MARK: - Resolver
 
+/// A lookup service together with the URL for a specific value.
+struct ServiceLink: Identifiable {
+    let service: LookupService
+    let url: URL
+    var id: String { service.id }
+}
+
 enum Resolver {
     /// Genera gli URL per il tipo di artefatto specificato
     /// - Parameters:
@@ -167,6 +174,11 @@ enum Resolver {
     ///   - all: Se true, restituisce tutti gli URL abilitati
     /// - Returns: Array di URL per la ricerca
     static func urls(for type: ArtifactType, value: String, all: Bool = true) -> [URL] {
+        all ? links(for: type, value: value).map { $0.url } : []
+    }
+
+    /// Each enabled service for `type` with its lookup URL for `value`.
+    static func links(for type: ArtifactType, value: String) -> [ServiceLink] {
         guard !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }
 
         // Refang, reduce URLs to their host, emails to their domain, strip "AS" from ASNs.
@@ -174,11 +186,10 @@ enum Resolver {
         guard !lookupValue.isEmpty,
               let encoded = lookupValue.addingPercentEncoding(withAllowedCharacters: lookupValueAllowed) else { return [] }
 
-        let services = all ? ServiceManager.shared.getEnabledServices(for: type) : []
-
-        return services.compactMap { service in
+        return ServiceManager.shared.getEnabledServices(for: type).compactMap { service in
             let urlString = service.urlTemplate.replacingOccurrences(of: "{value}", with: encoded)
-            return URL(string: urlString)
+            guard let url = URL(string: urlString) else { return nil }
+            return ServiceLink(service: service, url: url)
         }
     }
 
