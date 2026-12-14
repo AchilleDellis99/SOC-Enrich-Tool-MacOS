@@ -21,6 +21,8 @@
 		A1000039000000000000001 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000040000000000000001 /* KeychainStore.swift */; };
 		A1000041000000000000001 /* BulkAnalysisView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000042000000000000001 /* BulkAnalysisView.swift */; };
 		A1000043000000000000001 /* QuickActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000044000000000000001 /* QuickActions.swift */; };
+		B1000001000000000000001 /* IOCValidation.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000038000000000000001 /* IOCValidation.swift */; };
+		B1000002000000000000001 /* IOCValidationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000003000000000000001 /* IOCValidationTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -41,10 +43,19 @@
 		A1000040000000000000001 /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
 		A1000042000000000000001 /* BulkAnalysisView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BulkAnalysisView.swift; sourceTree = "<group>"; };
 		A1000044000000000000001 /* QuickActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickActions.swift; sourceTree = "<group>"; };
+		B1000003000000000000001 /* IOCValidationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOCValidationTests.swift; sourceTree = "<group>"; };
+		B1000004000000000000001 /* SOCTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SOCTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		A1000011000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B1000007000000000000001 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -58,6 +69,7 @@
 			isa = PBXGroup;
 			children = (
 				A1000013000000000000001 /* SOC */,
+				B1000005000000000000001 /* SOCTests */,
 				A1000014000000000000001 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -89,8 +101,17 @@
 			isa = PBXGroup;
 			children = (
 				A1000000000000000000001 /* SOC.app */,
+				B1000004000000000000001 /* SOCTests.xctest */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		B1000005000000000000001 /* SOCTests */ = {
+			isa = PBXGroup;
+			children = (
+				B1000003000000000000001 /* IOCValidationTests.swift */,
+			);
+			path = SOCTests;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -113,6 +134,23 @@
 			productReference = A1000000000000000000001 /* SOC.app */;
 			productType = "com.apple.product-type.application";
 		};
+		B1000009000000000000001 /* SOCTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B1000010000000000000001 /* Build configuration list for PBXNativeTarget "SOCTests" */;
+			buildPhases = (
+				B1000006000000000000001 /* Sources */,
+				B1000007000000000000001 /* Frameworks */,
+				B1000008000000000000001 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = SOCTests;
+			productName = SOCTests;
+			productReference = B1000004000000000000001 /* SOCTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -124,6 +162,9 @@
 				LastUpgradeCheck = 1500;
 				TargetAttributes = {
 					A1000015000000000000001 = {
+						CreatedOnToolsVersion = 15.0;
+					};
+					B1000009000000000000001 = {
 						CreatedOnToolsVersion = 15.0;
 					};
 				};
@@ -142,6 +183,7 @@
 			projectRoot = "";
 			targets = (
 				A1000015000000000000001 /* SOC */,
+				B1000009000000000000001 /* SOCTests */,
 			);
 		};
 /* End PBXProject section */
@@ -152,6 +194,13 @@
 			buildActionMask = 2147483647;
 			files = (
 				A1000007000000000000001 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B1000008000000000000001 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -175,6 +224,15 @@
 				A1000039000000000000001 /* KeychainStore.swift in Sources */,
 				A1000041000000000000001 /* BulkAnalysisView.swift in Sources */,
 				A1000043000000000000001 /* QuickActions.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B1000006000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B1000001000000000000001 /* IOCValidation.swift in Sources */,
+				B1000002000000000000001 /* IOCValidationTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -353,6 +411,34 @@
 			};
 			name = Release;
 		};
+		B1000011000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				MARKETING_VERSION = 4.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.soc.lookup.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		B1000012000000000000001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				MARKETING_VERSION = 4.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.soc.lookup.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -370,6 +456,15 @@
 			buildConfigurations = (
 				A1000021000000000000001 /* Debug */,
 				A1000022000000000000001 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B1000010000000000000001 /* Build configuration list for PBXNativeTarget "SOCTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B1000011000000000000001 /* Debug */,
+				B1000012000000000000001 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

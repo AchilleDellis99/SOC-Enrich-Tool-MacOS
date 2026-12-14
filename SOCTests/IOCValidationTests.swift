@@ -1,5 +1,4 @@
 import XCTest
-@testable import IOCValidation
 
 final class RefangTests: XCTestCase {
     func testRefangCommonPatterns() {
