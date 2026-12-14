@@ -248,8 +248,12 @@ Optional keys (all have free tiers) are configured under **API Keys** in the IOC
 
 ## 💻 Installation
 
-### Option 1 — Download Prebuilt DMG  
-Download the latest `.dmg` from the [Releases](https://github.com/AchilleDellis99/SOC-Enrich-Tool-MacOS/releases) page and drag the app to your **Applications** folder.
+### Option 1 — Download Prebuilt DMG
+1. Download the latest `.dmg` from the [Releases](https://github.com/AchilleDellis99/SOC-Enrich-Tool-MacOS/releases) page, open it and drag **SOC** to **Applications**.
+2. The app is not notarized by Apple (no paid Developer ID), so macOS blocks the first launch: open **System Settings → Privacy & Security** and click **Open Anyway**, or run `xattr -dr com.apple.quarantine /Applications/SOC.app`.
+3. SOC appears in the **menu bar** (shield icon).
+
+Releases are built by GitHub Actions from the tagged source (`.github/workflows/release.yml`), with a SHA-256 checksum next to each DMG.
 
 ### Option 2 — Build from Source
 Requires Xcode 15 or later (macOS 13+ deployment target). Open `SOC.xcodeproj` and run the **SOC** scheme on **My Mac**.
