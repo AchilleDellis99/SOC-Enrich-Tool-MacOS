@@ -20,6 +20,8 @@ struct LookupView: View {
     @State private var lastSearchType: String = ""
     @State private var validationResult: ValidationResult = .empty
     @State private var showingHistory = false
+    /// Type whose service list is shown; nil when the picker is closed.
+    @State private var servicePickerType: ArtifactType?
     @State private var isSearching = false
     
     var body: some View {
@@ -57,6 +59,18 @@ struct LookupView: View {
         .onChange(of: input) { newValue in
             validationResult = InputValidator.validate(newValue)
             lastSearchType = ""
+        }
+        .sheet(item: $servicePickerType) { type in
+            ServicePickerView(
+                type: type,
+                value: InputValidator.normalize(input),
+                onOpenAll: {
+                    servicePickerType = nil
+                    performSearch(type: type)
+                },
+                onOpenOne: { recordSearch(type: type, sourcesCount: 1) },
+                onClose: { servicePickerType = nil }
+            )
         }
         .sheet(isPresented: $showingHistory) {
             HistoryView(onSelect: { record in
@@ -245,7 +259,7 @@ struct LookupView: View {
                         HStack(spacing: 4) {
                             Image(systemName: "wand.and.stars.inverse")
                                 .font(.caption)
-                            Text("Auto Search")
+                            Text(L10n.get(.analyze, for: localization.currentLanguage))
                                 .font(.caption)
                                 .fontWeight(.medium)
                         }
@@ -262,7 +276,7 @@ struct LookupView: View {
                         .cornerRadius(6)
                     }
                     .buttonStyle(.plain)
-                    .help("Auto search (⏎)")
+                    .help(L10n.get(.analyzeInAppHint, for: localization.currentLanguage))
                 }
             }
             
@@ -275,7 +289,7 @@ struct LookupView: View {
                         isEnabled: validationResult.isValid || input.isEmpty,
                         serviceCount: serviceManager.getEnabledServices(for: .ip).count
                     ) {
-                        performSearch(type: .ip, name: "IP")
+                        showServicePicker(.ip)
                     }
                     
                     SearchButton(
@@ -285,7 +299,7 @@ struct LookupView: View {
                         isEnabled: validationResult.isValid || input.isEmpty,
                         serviceCount: serviceManager.getEnabledServices(for: .domain).count
                     ) {
-                        performSearch(type: .domain, name: "FQDN")
+                        showServicePicker(.domain)
                     }
                 }
                 
@@ -297,7 +311,7 @@ struct LookupView: View {
                         isEnabled: validationResult.isValid || input.isEmpty,
                         serviceCount: serviceManager.getEnabledServices(for: .sha).count
                     ) {
-                        performSearch(type: .sha, name: ArtifactType.sha.displayName)
+                        showServicePicker(.sha)
                     }
                     
                     SearchButton(
@@ -307,7 +321,7 @@ struct LookupView: View {
                         isEnabled: validationResult.isValid || input.isEmpty,
                         serviceCount: serviceManager.getEnabledServices(for: .mail).count
                     ) {
-                        performSearch(type: .mail, name: "MX Records")
+                        showServicePicker(.mail)
                     }
                 }
                 
@@ -318,7 +332,7 @@ struct LookupView: View {
                     isEnabled: validationResult.isValid || input.isEmpty,
                     serviceCount: serviceManager.getEnabledServices(for: .asn).count
                 ) {
-                    performSearch(type: .asn, name: "ASN")
+                    showServicePicker(.asn)
                 }
             }
         }
@@ -429,12 +443,39 @@ struct LookupView: View {
         }
     }
     
+    /// Enter / "Analyze": analyze inside the app (IOC Analyzer) instead of opening browser tabs.
     private func performAutoSearch() {
-        guard let detectedType = validationResult.detectedType else { return }
-        performSearch(type: detectedType, name: detectedType.displayName)
+        let value = InputValidator.normalize(input)
+        guard validationResult.isValid, !value.isEmpty else {
+            NSSound.beep()
+            return
+        }
+        AnalyzerRouter.shared.open(AnalyzerRouter.Request(text: value, mode: .single, autoRun: true))
     }
     
-    private func performSearch(type: ArtifactType, name: String) {
+    /// Type buttons: show the list of services so the user opens only the ones needed.
+    private func showServicePicker(_ type: ArtifactType) {
+        guard validationResult.isValid, !InputValidator.normalize(input).isEmpty else {
+            NSSound.beep()
+            return
+        }
+        servicePickerType = type
+    }
+    
+    private func recordSearch(type: ArtifactType, sourcesCount: Int) {
+        let value = InputValidator.normalize(input)
+        lastSearchType = type.displayName
+        historyManager.addSearch(value: value, type: type)
+        IOCAnalyzerHistoryManager.shared.addRecord(
+            value: value,
+            type: type.displayName,
+            verdict: "unknown", // Popover doesn't do full analysis
+            sourcesCount: sourcesCount,
+            source: "popover"
+        )
+    }
+    
+    private func performSearch(type: ArtifactType) {
         // Refanged value (hxxp://evil[.]com -> http://evil.com); the Resolver derives the per-type lookup value.
         let trimmedInput = InputValidator.normalize(input)
         guard !trimmedInput.isEmpty else { return }
@@ -466,19 +507,7 @@ struct LookupView: View {
             }
         }
         
-        lastSearchType = name
-        
-        // Add to history (both popover history and IOC Analyzer history)
-        historyManager.addSearch(value: trimmedInput, type: type)
-        
-        // Also add to IOC Analyzer history for unified tracking
-        IOCAnalyzerHistoryManager.shared.addRecord(
-            value: trimmedInput,
-            type: type.displayName,
-            verdict: "unknown", // Popover doesn't do full analysis
-            sourcesCount: urls.count,
-            source: "popover"
-        )
+        recordSearch(type: type, sourcesCount: urls.count)
         
         // Haptic feedback
         NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .default)
@@ -487,15 +516,7 @@ struct LookupView: View {
     }
     
     private func openURLInBackground(_ url: URL) {
-        let config = NSWorkspace.OpenConfiguration()
-        config.activates = false
-        
-        // Use the user's default browser rather than assuming Safari
-        guard let browser = NSWorkspace.shared.urlForApplication(toOpen: url) else {
-            NSWorkspace.shared.open(url)
-            return
-        }
-        NSWorkspace.shared.open([url], withApplicationAt: browser, configuration: config) { _, _ in }
+        LinkOpener.open(url, inBackground: true)
     }
     
     private func quitApp() {
@@ -841,6 +862,107 @@ struct HistoryRow: View {
         case .asn: return .indigo
         case .mail: return .purple
         }
+    }
+}
+
+// MARK: - Service Picker
+
+extension ArtifactType: Identifiable {
+    var id: String { rawValue }
+}
+
+/// Lists the enabled services for one IOC type so the user opens only the ones needed.
+struct ServicePickerView: View {
+    let type: ArtifactType
+    let value: String
+    let onOpenAll: () -> Void
+    let onOpenOne: () -> Void
+    let onClose: () -> Void
+    
+    @ObservedObject private var localization = LocalizationManager.shared
+    @State private var opened: Set<String> = []
+    
+    private var lang: AppLanguage { localization.currentLanguage }
+    private var links: [ServiceLink] { Resolver.links(for: type, value: value) }
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(L10n.get(.chooseService, for: lang)) · \(type.displayName)")
+                        .font(.headline)
+                    Text(InputValidator.lookupValue(for: type, from: value))
+                        .font(.system(.caption, design: .monospaced))
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                Spacer()
+                Button(action: onClose) {
+                    Image(systemName: "xmark.circle.fill").font(.title3).foregroundColor(.secondary)
+                }
+                .buttonStyle(.plain)
+            }
+            
+            Divider()
+            
+            if links.isEmpty {
+                Text(L10n.get(.noServicesEnabled, for: lang))
+                    .font(.callout).foregroundColor(.secondary)
+                Spacer()
+            } else {
+                ScrollView {
+                    VStack(spacing: 6) {
+                        ForEach(links) { link in
+                            Button {
+                                // A single, explicit choice: open it in front
+                                LinkOpener.open(link.url, inBackground: false)
+                                if opened.isEmpty { onOpenOne() }
+                                opened.insert(link.service.id)
+                            } label: {
+                                HStack {
+                                    Image(systemName: opened.contains(link.service.id) ? "checkmark.circle.fill" : "arrow.up.right.square")
+                                        .foregroundColor(opened.contains(link.service.id) ? .green : .blue)
+                                        .frame(width: 18)
+                                    Text(link.service.name)
+                                    Spacer()
+                                    Text(link.url.host ?? "")
+                                        .font(.caption2).foregroundColor(.secondary)
+                                }
+                                .padding(.horizontal, 10).padding(.vertical, 8)
+                                .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(0.08)))
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+            
+            Divider()
+            
+            HStack {
+                Button(localization.getString(.closeButton), action: onClose)
+                Spacer()
+                Button("\(L10n.get(.openAll, for: lang)) (\(links.count))", action: onOpenAll)
+                    .disabled(links.isEmpty)
+            }
+        }
+        .padding(16)
+        .frame(width: 360, height: 460)
+    }
+}
+
+/// Opens a URL in the user's default browser, optionally without bringing it to the front.
+enum LinkOpener {
+    static func open(_ url: URL, inBackground: Bool) {
+        guard inBackground, let browser = NSWorkspace.shared.urlForApplication(toOpen: url) else {
+            NSWorkspace.shared.open(url)
+            return
+        }
+        let config = NSWorkspace.OpenConfiguration()
+        config.activates = false
+        NSWorkspace.shared.open([url], withApplicationAt: browser, configuration: config) { _, _ in }
     }
 }
 
